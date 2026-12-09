@@ -154,33 +154,33 @@
             <div class="row">
               <div class="col-md-12">
                 <h6>Tiempos</h6>
-                <p class="mb-1">Creado: {{ p.creadoEn | date: "short" }}</p>
+                <p class="mb-1">Creado: {{ p.creadoEn | date: "dd/MM/yyyy, h:mm a" }}</p>
                 <p class="mb-1 text-muted small">
-                  Actualizado: {{ p.actualizadoEn | date: "short" }}
+                  Actualizado: {{ p.actualizadoEn | date: "dd/MM/yyyy, h:mm a" }}
                 </p>
                 @if (p.programadoPara) {
                   <p class="mb-1">
-                    Programado para: {{ p.programadoPara | date: "short" }}
+                    Programado para: {{ p.programadoPara | date: "dd/MM/yyyy, h:mm a" }}
                   </p>
                 }
                 @if (p.recogidoEn) {
                   <p class="mb-1 text-info">
-                    Recogido: {{ p.recogidoEn | date: "short" }}
+                    Recogido: {{ p.recogidoEn | date: "dd/MM/yyyy, h:mm a" }}
                   </p>
                 }
                 @if (p.enIntercambioEn) {
                   <p class="mb-1 text-warning">
-                    En intercambio: {{ p.enIntercambioEn | date: "short" }}
+                    En intercambio: {{ p.enIntercambioEn | date: "dd/MM/yyyy, h:mm a" }}
                   </p>
                 }
                 @if (p.entregadoEn) {
                   <p class="mb-1 text-success">
-                    Entregado: {{ p.entregadoEn | date: "short" }}
+                    Entregado: {{ p.entregadoEn | date: "dd/MM/yyyy, h:mm a" }}
                   </p>
                 }
                 @if (p.canceladoEn) {
                   <p class="mb-1 text-danger">
-                    Cancelado: {{ p.canceladoEn | date: "short" }} —
+                    Cancelado: {{ p.canceladoEn | date: "dd/MM/yyyy, h:mm a" }} —
                     {{ p.motivoCancelado }}
                   </p>
                 }
@@ -250,7 +250,7 @@
                   <li class="mb-3">
                     <strong>{{ ev.estado }}</strong>
                     <div class="small text-muted">
-                      {{ ev.creadoEn | date: "short" }}
+                      {{ ev.creadoEn | date: "dd/MM/yyyy, h:mm a" }}
                     </div>
                     @if (ev.notas) {
                       <div class="small">{{ ev.notas }}</div>

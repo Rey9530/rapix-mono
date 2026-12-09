@@ -11,7 +11,7 @@ Rama: `feat/correcciones-dic-2026` (sin push, un commit por ítem). Todo se prob
 | Entorno aislado y bloqueo de envíos | Fase 1 | ✅ Completado |
 | R1 – La app se cierra al tomar la foto de entrega | Bug | ✅ Completado |
 | R2 – El mapa no muestra la ruta | Bug | ✅ Completado (con una decisión pendiente sobre pedidos sin coordenadas) |
-| C3 – Historial con fechas desordenadas | Bug | ⏳ Pendiente |
+| C3 – Historial con fechas desordenadas | Bug | ✅ Completado (con una decisión pendiente sobre la anticipación de las recogidas) |
 | R3 – Un solo «Total a cobrar» | Mejora | ⏳ Pendiente |
 | C1 – Limitar notificaciones al vendedor | Mejora | ⏳ Pendiente |
 | C2 – Nombre del destinatario en plantillas | Mejora | ⏳ Pendiente |
@@ -205,4 +205,90 @@ Con el 91 % de los pedidos sin coordenadas, la ruta de entrega solo cubre una pa
 - El desvío de ruta y el reintento se validaron con pruebas unitarias, no conduciendo.
 - La pestaña «Mapa» sigue incluyendo como paradas los destinos de los pedidos «En curso» (comportamiento anterior, no modificado).
 - El tramo ya recorrido de la ruta sigue dibujado hasta el siguiente recálculo.
+- iOS no se probó.
+
+---
+
+## C3 – Historial con fechas desordenadas o incorrectas (app del cliente)
+
+**Reproducción (antes de tocar código)**
+
+Con un vendedor real de la copia local (sesión abierta solo en local) se abrieron 10 de sus pedidos en el emulador y se compararon, evento por evento, con el detalle del mismo pedido en el admin. La comparación la hace un script (`entorno-local/scripts/comparar-historial.py`) que lee las dos pantallas. Resultado inicial: **0 de 10 pedidos coincidían**, y en los 10 fallaban las dos cosas a la vez:
+
+- **Orden invertido:** el admin lista del evento más antiguo al más reciente; la app, del más reciente al más antiguo.
+- **Hora adelantada 6 horas:** la app mostraba la hora UTC tal cual. Un pedido creado el 15/11 a las 7:58 PM salía como creado el **16/11 a la 01:58**: de noche, además de la hora cambiaba el día.
+
+**Causa raíz**
+
+1. `app_clientes/lib/widgets/linea_tiempo_estado.dart` reordenaba los eventos de más nuevo a más viejo y formateaba la fecha recibida del backend (UTC) sin convertirla a hora local. El admin, en cambio, respeta el orden del backend y convierte a la hora del navegador.
+2. El mismo defecto de conversión estaba en la lista de pedidos («Hoy / Ayer / fecha») y en las fechas de «Mis paquetes».
+3. Si una fecha llegaba vacía o ilegible, la app la sustituía en silencio por «ahora» y mostraba una fecha inventada.
+4. **La fecha programada se guardaba 6 horas antes de lo elegido.** La app envía el día elegido sin zona horaria (`2026-11-16T00:00:00.000`) y el backend lo convertía con la zona del servidor (UTC). «16 de noviembre» quedaba guardado como 15 de noviembre a las 6:00 PM de El Salvador, y así lo mostraban tanto la app («Programado para: 15 nov, 6:00 p. m.») como el admin. Afectaba a 71 de los 73 pedidos reales con fecha programada.
+
+**Cambios**
+
+- **App del cliente**
+  - Un único punto para las fechas (`nucleo/util/fechas.dart`), fijado a la **hora del negocio (El Salvador, UTC-6)** y no a la hora del teléfono. Lo usan la línea de tiempo, la lista de pedidos, el detalle, cobros y paquetes.
+  - La línea de tiempo se muestra **del evento más antiguo al más reciente**, con el mismo formato que el admin (`16/11/2026, 1:16 PM`) y con las notas de cada evento.
+  - Una fecha ausente o ilegible ya no se inventa: se muestra «Fecha no disponible».
+  - La fecha programada se envía con su zona (`…T00:00:00-06:00`) y «Programado para» muestra solo el día.
+  - Los contadores «hoy / esta semana» y la hora de corte de las 7:50 AM usan el día del negocio.
+- **Backend**
+  - Las fechas que llegan sin zona se interpretan como hora de El Salvador (`comun/utiles/fechas.ts`), tanto al crear como al editar un pedido. Las apps ya instaladas quedan corregidas sin actualizarse.
+  - Migración `20261208120000_corregir_zona_horaria_programado_para`: mueve 6 horas las fechas programadas ya guardadas con el defecto (las que caen exactamente en medianoche UTC). Solo toca esa columna. **Se aplicó únicamente en la copia local**; en producción se aplicará en el siguiente despliegue.
+  - Los eventos se devuelven en orden cronológico con un desempate fijo, para que admin y apps muestren siempre la misma secuencia.
+- **Admin**
+  - Todas las fechas del panel se muestran en hora de El Salvador aunque el navegador esté en otra zona (antes dependían del equipo de quien lo abría).
+  - El detalle del pedido usa el formato `dd/MM/yyyy, h:mm AM/PM` en lugar del formato estadounidense (`11/16/26`).
+
+**Cómo se probó**
+
+| Prueba | Resultado |
+|---|---|
+| Comparación admin ↔ app de 10 pedidos reales, antes | 0 de 10 coinciden (orden y fechas) |
+| La misma comparación, después (70 eventos en total) | **10 de 10 coinciden** en cantidad, orden, estado y fecha |
+| Con el teléfono en hora de Tokio (3 pedidos) | Coinciden: la app no depende de la zona del teléfono |
+| Admin con el navegador en hora de Tokio y de Madrid | Mismas fechas que en hora de El Salvador |
+| Pruebas unitarias | App: 70 en verde (21 nuevas de fechas, orden y línea de tiempo). Backend: 31 en verde (6 nuevas) |
+| `POST /pedidos` con fecha sin zona, con `Z`, con `-06:00` y solo día | `201`; se guarda la medianoche de El Salvador salvo cuando el texto trae otra zona, que se respeta |
+| `POST` y `PATCH /pedidos` con fecha inválida · sin token | `400` · `401` |
+| `PATCH /pedidos/:id` repitiendo la misma fecha en otro formato | `200` y no registra un cambio falso en el historial |
+| `GET /repartidores/yo/recogidas-pendientes` | `200`; incluye lo programado para mañana y oculta lo de pasado mañana · sin token `401` · con rol vendedor `403` |
+| `GET /pedidos/:id` y seguimiento público | `200`, eventos en orden ascendente · vendedor ajeno `403` |
+| Formulario «Nuevo pedido» a las 10:45 PM | Propone el día siguiente, como corresponde tras la hora de corte |
+
+Tabla comparativa (pedidos reales identificados solo por su código). Cada pedido tiene 7 eventos; se muestran el primero y el último:
+
+| Pedido | Admin antes (primer evento · último) | App antes (lo que mostraba arriba) | Admin y app después (primer evento · último) |
+|---|---|---|---|
+| DEL-2026-00043 | 11/15/26, 7:58 PM · 11/16/26, 1:16 PM | ENTREGADO 16/11/2026 19:16 | 15/11/2026, 7:58 PM · 16/11/2026, 1:16 PM |
+| DEL-2026-00041 | 11/13/26, 9:42 PM · 11/14/26, 2:20 PM | ENTREGADO 14/11/2026 20:20 | 13/11/2026, 9:42 PM · 14/11/2026, 2:20 PM |
+| DEL-2026-00039 | 11/12/26, 7:54 PM · 11/13/26, 10:55 AM | ENTREGADO 13/11/2026 16:55 | 12/11/2026, 7:54 PM · 13/11/2026, 10:55 AM |
+| DEL-2026-00034 | 11/11/26, 8:55 PM · 11/12/26, 3:17 PM | ENTREGADO 12/11/2026 21:17 | 11/11/2026, 8:55 PM · 12/11/2026, 3:17 PM |
+| DEL-2026-00027 | 11/5/26, 8:01 PM · 11/6/26, 12:07 PM | ENTREGADO 06/11/2026 18:07 | 05/11/2026, 8:01 PM · 06/11/2026, 12:07 PM |
+| DEL-2026-00056 | 11/26/26, 1:14 AM · 11/28/26, 12:57 PM | ENTREGADO 28/11/2026 18:57 | 26/11/2026, 1:14 AM · 28/11/2026, 12:57 PM |
+| DEL-2026-00055 | 11/26/26, 1:09 AM · 11/26/26, 2:42 PM | ENTREGADO 26/11/2026 20:42 | 26/11/2026, 1:09 AM · 26/11/2026, 2:42 PM |
+| DEL-2026-00048 | 11/23/26, 6:42 AM · 11/23/26, 3:24 PM | ENTREGADO 23/11/2026 21:24 | 23/11/2026, 6:42 AM · 23/11/2026, 3:24 PM |
+| DEL-2026-00044 | 11/18/26, 12:42 PM · 11/19/26, 3:23 PM | ENTREGADO 19/11/2026 21:23 | 18/11/2026, 12:42 PM · 19/11/2026, 3:23 PM |
+| DEL-2026-00030 | 11/9/26, 4:29 PM · 11/10/26, 10:36 AM | ENTREGADO 10/11/2026 16:36 | 09/11/2026, 4:29 PM · 10/11/2026, 10:36 AM |
+
+Evidencia (fuera de git): `entorno-local/generado/logs/c3-comparacion-antes.txt` y `c3-comparacion-despues.txt` (los 70 eventos, lado a lado), capturas `c3-02-detalle-antes` y `c3-04-detalle-despues`.
+
+**Decisión pendiente: ¿desde cuándo ve el rider una recogida programada para mañana?**
+
+El desfase de 6 horas tenía un efecto que nadie había pedido pero del que la operación depende hoy: como el pedido «para mañana» quedaba guardado con fecha de hoy por la tarde, **aparecía de inmediato en las recogidas del rider**. En los datos reales, 13 de 71 pedidos se recogieron el día anterior al programado y 8 incluso se entregaron antes.
+
+Al corregir la fecha, ese efecto habría desaparecido y los pedidos creados después de las 7:50 AM no se verían hasta el día siguiente. Para no cambiar la operación sin consultarlo, **se dejó exactamente como funciona hoy**, pero ahora de forma explícita: una constante (`DIAS_ANTICIPACION_RECOGIDA = 1` en `repartidores.servicio.ts`) indica que lo programado para mañana ya se ve hoy.
+
+- Mantener `1` (estado actual, recomendado mientras no se decida otra cosa).
+- Cambiar a `0` si la hora de corte debe cumplirse de forma estricta: el rider vería cada recogida solo el día programado.
+
+**Pendiente / límites**
+
+- **Orden de despliegue:** el backend (con su migración) debe salir antes o junto con la app. La app nueva con el backend viejo también funciona.
+- La migración supone que el servidor de producción trabaja en UTC, que es lo que muestran los datos (71 fechas programadas exactamente en medianoche UTC). Si un administrador hubiera fijado a mano una fecha programada exactamente a las 6:00 PM, esa fila también se movería 6 horas; en la copia no hay indicios de que exista alguna.
+- Los filtros por rango de fechas de otros listados del backend (billetera, cierres, reportes) siguen interpretando las fechas sin zona con la hora del servidor; la app del cliente no los usa hoy.
+- En el panel, el resto de pantallas conserva el formato estadounidense de fecha (ya en hora de El Salvador); solo se unificó el detalle del pedido.
+- «Entregados hoy» en el inicio de la app cuenta los pedidos *creados* hoy que ya están entregados, no los entregados hoy (comportamiento anterior, no modificado).
+- La fecha mínima del formulario con el teléfono en otra zona horaria quedó cubierta por pruebas unitarias, no en el emulador.
 - iOS no se probó.

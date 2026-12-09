@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
-
 import '../datos/modelos/pedido.dart';
+import '../nucleo/util/fechas.dart';
 import 'estado_chip.dart';
 
 class PedidoTarjeta extends StatelessWidget {
@@ -16,7 +15,6 @@ class PedidoTarjeta extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final formato = DateFormat('dd/MM/yyyy HH:mm');
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: ListTile(
@@ -57,7 +55,7 @@ class PedidoTarjeta extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                formato.format(pedido.creadoEn),
+                fechaHoraNegocio(pedido.creadoEn),
                 style: Theme.of(context).textTheme.labelSmall,
               ),
             ],

@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../datos/modelos/pedido.dart';
 import '../../datos/repositorios/pedidos_repositorio.dart';
 import '../../nucleo/tema/tokens_rapix.dart';
+import '../../nucleo/util/fechas.dart';
 import '../autenticacion/autenticacion_controlador.dart';
 import '../paquetes/paquetes_controlador.dart';
 
@@ -26,8 +27,7 @@ class _MetricasInicio {
   static const _pendientes = {'PENDIENTE_ASIGNACION', 'ASIGNADO'};
 
   factory _MetricasInicio.desdeLista(List<Pedido> pedidos) {
-    final ahora = DateTime.now();
-    final inicioHoy = DateTime(ahora.year, ahora.month, ahora.day);
+    final inicioHoy = inicioDelDiaNegocio();
     final inicioSemana = inicioHoy.subtract(const Duration(days: 6));
 
     var enTransito = 0;
@@ -38,10 +38,12 @@ class _MetricasInicio {
     for (final p in pedidos) {
       if (_enTransito.contains(p.estado)) enTransito++;
       if (_pendientes.contains(p.estado)) pendientes++;
-      if (p.estado == 'ENTREGADO' && !p.creadoEn.isBefore(inicioHoy)) {
+      final creado = p.creadoEn;
+      if (creado == null) continue;
+      if (p.estado == 'ENTREGADO' && !creado.isBefore(inicioHoy)) {
         entregadosHoy++;
       }
-      if (!p.creadoEn.isBefore(inicioSemana)) estaSemana++;
+      if (!creado.isBefore(inicioSemana)) estaSemana++;
     }
     return _MetricasInicio(
       enTransito: enTransito,

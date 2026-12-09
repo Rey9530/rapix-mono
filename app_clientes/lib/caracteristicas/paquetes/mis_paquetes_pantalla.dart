@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../datos/modelos/paquete_recargado.dart';
+import '../../nucleo/util/fechas.dart';
 import 'paquetes_controlador.dart';
 import 'saldo_widget.dart';
 
@@ -159,9 +160,9 @@ class _PaqueteTarjeta extends StatelessWidget {
               runSpacing: 4,
               children: [
                 Text('Pagado: ${formatoMoneda.format(paquete.precio)}'),
-                Text('Comprado: ${formatoFecha.format(paquete.compradoEn)}'),
+                Text('Comprado: ${formatoFecha.format(aHoraNegocio(paquete.compradoEn))}'),
                 if (paquete.expiraEn != null)
-                  Text('Expira: ${formatoFecha.format(paquete.expiraEn!)}'),
+                  Text('Expira: ${formatoFecha.format(aHoraNegocio(paquete.expiraEn!))}'),
               ],
             ),
           ],

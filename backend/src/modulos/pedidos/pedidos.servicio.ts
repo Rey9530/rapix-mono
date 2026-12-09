@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { RespuestaPaginada } from '../../comun/dto/respuesta-paginada.js';
+import { interpretarFechaNegocio } from '../../comun/utiles/fechas.js';
 import { EventosDominio } from '../../eventos/eventos-dominio.js';
 import { PaqueteAgotadoEvento } from '../../eventos/paquete-agotado.evento.js';
 import { PedidoActualizadoEvento } from '../../eventos/pedido-actualizado.evento.js';
@@ -264,7 +265,7 @@ export class PedidosServicio {
           costoEnvio: billing.costoEnvio,
           paqueteRecargadoId: billing.paqueteRecargadoId,
           montoContraEntrega: dto.montoContraEntrega ?? null,
-          programadoPara: new Date(dto.programadoPara),
+          programadoPara: interpretarFechaNegocio(dto.programadoPara),
         },
       });
 
@@ -435,7 +436,9 @@ export class PedidosServicio {
     const pedido = await this.prisma.pedido.findUnique({
       where: { id },
       include: {
-        eventos: { orderBy: { creadoEn: 'asc' } },
+        // Orden cronológico; el `id` desempata eventos del mismo instante para
+        // que admin y apps muestren siempre la misma secuencia.
+        eventos: { orderBy: [{ creadoEn: 'asc' }, { id: 'asc' }] },
         comprobantes: true,
         zonaOrigen: { select: { id: true, codigo: true, nombre: true } },
         zonaDestino: { select: { id: true, codigo: true, nombre: true } },
@@ -542,7 +545,8 @@ export class PedidosServicio {
         });
       datos.zonaDestino = { connect: { id: z.id } };
     }
-    if (dto.programadoPara) datos.programadoPara = new Date(dto.programadoPara);
+    if (dto.programadoPara)
+      datos.programadoPara = interpretarFechaNegocio(dto.programadoPara);
 
     // Si el método pasa a no-CONTRA_ENTREGA, limpiar el monto para evitar inconsistencias.
     if (dto.metodoPago != null && dto.metodoPago !== 'CONTRA_ENTREGA') {
@@ -665,8 +669,9 @@ export class PedidosServicio {
         !this.valoresIguales(pedido.longitudDestino, dto.longitudDestino));
     if (cambioDestino) cambios.add('coordenadas destino');
     if (dto.programadoPara !== undefined) {
-      const actualIso = pedido.programadoPara?.toISOString() ?? null;
-      if (actualIso !== dto.programadoPara) cambios.add('fecha programada');
+      const actual = pedido.programadoPara?.getTime() ?? null;
+      const nuevo = interpretarFechaNegocio(dto.programadoPara).getTime();
+      if (actual !== nuevo) cambios.add('fecha programada');
     }
     return [...cambios];
   }
@@ -934,7 +939,7 @@ export class PedidosServicio {
       where: { codigoSeguimiento: codigo },
       include: {
         eventos: {
-          orderBy: { creadoEn: 'asc' },
+          orderBy: [{ creadoEn: 'asc' }, { id: 'asc' }],
           select: { estado: true, creadoEn: true },
         },
         zonaOrigen: { select: { nombre: true } },

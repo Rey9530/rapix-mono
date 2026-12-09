@@ -54,7 +54,7 @@ class Pedido {
   final double latitudDestino;
   final double longitudDestino;
   final String metodoPago;
-  final DateTime creadoEn;
+  final DateTime? creadoEn;
   final String? descripcionPaquete;
   final String? urlFotoPaquete;
   final double? montoContraEntrega;
@@ -95,8 +95,7 @@ class Pedido {
       latitudDestino: parseDoubleSeguroODefault(json['latitudDestino']),
       longitudDestino: parseDoubleSeguroODefault(json['longitudDestino']),
       metodoPago: json['metodoPago'] as String? ?? 'CONTRA_ENTREGA',
-      creadoEn: DateTime.tryParse(json['creadoEn'] as String? ?? '') ??
-          DateTime.now(),
+      creadoEn: _fecha(json['creadoEn']),
       descripcionPaquete: json['descripcionPaquete'] as String?,
       urlFotoPaquete: json['urlFotoPaquete'] as String?,
       montoContraEntrega: parseDoubleSeguro(json['montoContraEntrega']),
@@ -209,7 +208,7 @@ class EventoPedido {
 
   final String id;
   final String tipo;
-  final DateTime creadoEn;
+  final DateTime? creadoEn;
   final String? estadoNuevo;
   final String? notas;
 
@@ -218,12 +217,31 @@ class EventoPedido {
     return EventoPedido(
       id: json['id'] as String,
       tipo: (json['tipo'] as String?) ?? estado ?? '',
-      creadoEn: DateTime.tryParse(json['creadoEn'] as String? ?? '') ??
-          DateTime.now(),
+      // Una fecha ausente o ilegible queda en null: antes se sustituía en
+      // silencio por «ahora» y el evento aparecía con una fecha inventada.
+      creadoEn: DateTime.tryParse(json['creadoEn'] as String? ?? ''),
       estadoNuevo: (json['estadoNuevo'] as String?) ?? estado,
       notas: json['notas'] as String?,
     );
   }
+}
+
+/// Devuelve los eventos del más antiguo al más reciente, igual que el
+/// historial del panel de administración.
+///
+/// El backend ya los envía en ese orden; se reordenan por si llegaran
+/// mezclados, usando la posición original para desempatar instantes iguales.
+/// Si algún evento no tiene fecha se respeta el orden del backend.
+List<EventoPedido> eventosEnOrdenCronologico(List<EventoPedido> eventos) {
+  if (eventos.any((e) => e.creadoEn == null)) return [...eventos];
+  final indexados = [
+    for (var i = 0; i < eventos.length; i++) (indice: i, evento: eventos[i]),
+  ];
+  indexados.sort((a, b) {
+    final porFecha = a.evento.creadoEn!.compareTo(b.evento.creadoEn!);
+    return porFecha != 0 ? porFecha : a.indice.compareTo(b.indice);
+  });
+  return [for (final par in indexados) par.evento];
 }
 
 class ComprobantePedido {

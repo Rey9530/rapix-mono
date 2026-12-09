@@ -12,6 +12,7 @@ import 'package:intl/intl.dart';
 import '../../datos/modelos/usuario.dart';
 import '../../datos/repositorios/pedidos_repositorio.dart';
 import '../../nucleo/tema/tokens_rapix.dart';
+import '../../nucleo/util/fechas.dart';
 import '../autenticacion/autenticacion_controlador.dart';
 import 'pedidos_listado_controlador.dart';
 
@@ -25,12 +26,21 @@ const _minutoCorte = 50;
 
 /// Fecha mínima de entrega: hoy si aún no son las 7:50 am, mañana si ya pasó.
 DateTime _fechaMinimaEntrega() {
-  final ahora = DateTime.now();
+  // La hora de corte es del negocio (El Salvador), no la del teléfono.
+  final ahora = ahoraNegocio();
   final hoy = DateTime(ahora.year, ahora.month, ahora.day);
   final corte = hoy.add(
     const Duration(hours: _horaCorte, minutes: _minutoCorte),
   );
-  return ahora.isBefore(corte) ? hoy : hoy.add(const Duration(days: 1));
+  final ahoraPared = DateTime(
+    ahora.year,
+    ahora.month,
+    ahora.day,
+    ahora.hour,
+    ahora.minute,
+    ahora.second,
+  );
+  return ahoraPared.isBefore(corte) ? hoy : hoy.add(const Duration(days: 1));
 }
 
 class CrearPedidoPantalla extends ConsumerStatefulWidget {

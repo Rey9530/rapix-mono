@@ -1,4 +1,4 @@
-import { DecimalPipe } from "@angular/common";
+import { DATE_PIPE_DEFAULT_OPTIONS, DecimalPipe } from "@angular/common";
 import {
   HttpClient,
   provideHttpClient,
@@ -28,6 +28,12 @@ export const appConfig: ApplicationConfig = {
   providers: [
     provideAnimations(),
     DecimalPipe,
+    // Todas las fechas del panel se muestran en la hora del negocio
+    // (El Salvador, UTC-6 todo el año), sin depender de la zona del navegador.
+    {
+      provide: DATE_PIPE_DEFAULT_OPTIONS,
+      useValue: { timezone: "-0600" },
+    },
     provideHttpClient(
       withInterceptors([autenticacionInterceptor, errorInterceptor]),
     ),

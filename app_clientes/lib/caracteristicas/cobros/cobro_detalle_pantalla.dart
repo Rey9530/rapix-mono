@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../datos/modelos/deposito.dart';
+import '../../nucleo/util/fechas.dart';
 import 'cobros_controlador.dart';
 
 final _formatoMoneda = NumberFormat.currency(symbol: '\$', locale: 'es');
@@ -135,7 +136,7 @@ class _ResumenDeposito extends StatelessWidget {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    _formatoFecha.format(deposito.fechaDeposito.toLocal()),
+                    _formatoFecha.format(aHoraNegocio(deposito.fechaDeposito)),
                     style: tema.textTheme.bodyMedium?.copyWith(
                       color: esquema.onPrimaryContainer,
                     ),
@@ -432,7 +433,7 @@ class _TarjetaPaquete extends StatelessWidget {
               _Fila(
                 icono: Icons.attach_money,
                 texto:
-                    'Cobrado el ${_formatoFechaCorta.format(paquete.entregadoEn!.toLocal())}',
+                    'Cobrado el ${_formatoFechaCorta.format(aHoraNegocio(paquete.entregadoEn!))}',
               ),
             if (repartidor != null && repartidor.nombreCompleto.isNotEmpty)
               _Fila(

@@ -823,13 +823,14 @@ class _SeccionFechas extends StatelessWidget {
   Widget build(BuildContext context) {
     final entradas = <_EntradaFecha>[];
     void agregar(IconData icono, String etiqueta, DateTime? fecha,
-        {bool relativa = false}) {
+        {bool relativa = false, bool soloDia = false}) {
       if (fecha == null) return;
-      entradas.add(_EntradaFecha(icono, etiqueta, fecha, relativa));
+      entradas.add(_EntradaFecha(icono, etiqueta, fecha, relativa, soloDia));
     }
 
     agregar(Icons.add_circle_outline, 'CREADO', pedido.creadoEn, relativa: true);
-    agregar(Icons.schedule_outlined, 'PROGRAMADO PARA', pedido.programadoPara);
+    agregar(Icons.schedule_outlined, 'PROGRAMADO PARA', pedido.programadoPara,
+        soloDia: true);
     agregar(Icons.inventory_2_outlined, 'RECOGIDO', pedido.recogidoEn);
     agregar(Icons.swap_horiz, 'EN INTERCAMBIO', pedido.enIntercambioEn);
     agregar(Icons.check_circle_outline, 'ENTREGADO', pedido.entregadoEn);
@@ -852,7 +853,9 @@ class _SeccionFechas extends StatelessWidget {
               etiqueta: entradas[i].etiqueta,
               valor: entradas[i].relativa
                   ? tiempoRelativo(entradas[i].fecha)
-                  : fechaLegible(entradas[i].fecha),
+                  : entradas[i].soloDia
+                      ? fechaProgramada(entradas[i].fecha)
+                      : fechaLegible(entradas[i].fecha),
               valorSecundario: entradas[i].relativa
                   ? fechaLegible(entradas[i].fecha)
                   : null,
@@ -865,11 +868,18 @@ class _SeccionFechas extends StatelessWidget {
 }
 
 class _EntradaFecha {
-  const _EntradaFecha(this.icono, this.etiqueta, this.fecha, this.relativa);
+  const _EntradaFecha(
+    this.icono,
+    this.etiqueta,
+    this.fecha,
+    this.relativa,
+    this.soloDia,
+  );
   final IconData icono;
   final String etiqueta;
   final DateTime fecha;
   final bool relativa;
+  final bool soloDia;
 }
 
 class _SeccionComprobantes extends StatelessWidget {

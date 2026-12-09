@@ -8,7 +8,7 @@ import {
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { PerfilRepartidor } from '../../generated/prisma/client.js';
 import { PrismaServicio } from '../../prisma/prisma.servicio.js';
-import { rangoDelDiaElSalvador } from '../../comun/utiles/fechas.js';
+import { limiteRecogidasProgramadas } from '../../comun/utiles/fechas.js';
 import { NotificacionesServicio } from '../notificaciones/notificaciones.servicio.js';
 import {
   ClavePlantilla,
@@ -26,6 +26,14 @@ export interface EventoUbicacion {
   lng: number;
   ts: Date;
 }
+
+/**
+ * Días de anticipación con que una recogida programada aparece en la lista
+ * del repartidor. Con 1, el pedido programado para mañana ya se ve hoy: es
+ * como venía operando el negocio (los pedidos creados después de la hora de
+ * corte se recogen a menudo la víspera). Con 0 solo se verían los del día.
+ */
+export const DIAS_ANTICIPACION_RECOGIDA = 1;
 
 @Injectable()
 export class RepartidoresServicio {
@@ -233,9 +241,9 @@ export class RepartidoresServicio {
   ) {
     const perfil = await this.perfilDeUsuario(usuarioId);
     if (tipo === 'recogidas-pendientes') {
-      // Día en curso y anteriores: solo se acota el límite superior al fin
-      // del día SV para excluir pedidos programados a futuro.
-      const { fin } = rangoDelDiaElSalvador();
+      // Día en curso, anteriores y los programados hasta
+      // DIAS_ANTICIPACION_RECOGIDA días después: el resto queda oculto.
+      const fin = limiteRecogidasProgramadas(DIAS_ANTICIPACION_RECOGIDA);
       return this.prisma.pedido.findMany({
         where: {
           repartidorRecogidaId: perfil.id,

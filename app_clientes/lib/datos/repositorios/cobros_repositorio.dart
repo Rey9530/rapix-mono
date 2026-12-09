@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../nucleo/red/dio_cliente.dart';
+import '../../nucleo/util/fechas.dart';
 import '../modelos/deposito.dart';
 
 class CobrosRepositorio {
@@ -27,8 +28,8 @@ class CobrosRepositorio {
       queryParameters: {
         'pagina': pagina,
         'limite': limite,
-        if (desde != null) 'desde': desde.toIso8601String(),
-        if (hasta != null) 'hasta': hasta.toIso8601String(),
+        if (desde != null) 'desde': aIsoNegocio(desde),
+        if (hasta != null) 'hasta': aIsoNegocio(hasta),
       },
     );
     return PaginaDepositos.desdeJson(respuesta.data!);

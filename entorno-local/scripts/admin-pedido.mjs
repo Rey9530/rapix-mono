@@ -23,6 +23,9 @@ const puppeteer = requerir('puppeteer-core');
 const API = 'http://localhost:3100/api/v1';
 // Debe coincidir con FRONTEND_URL del backend (CORS).
 const ADMIN = process.env.ADMIN_URL ?? 'http://localhost:4300';
+// Zona del navegador. Cambiarla (p. ej. ZONA_HORARIA=Asia/Tokyo) sirve para
+// comprobar que el panel muestra siempre la hora del negocio.
+const ZONA_HORARIA = process.env.ZONA_HORARIA ?? 'America/El_Salvador';
 const [codigo, rutaCaptura] = process.argv.slice(2);
 if (!codigo) {
   console.error('Falta el código de seguimiento.');
@@ -74,7 +77,7 @@ const instancia = await puppeteer.launch({
 try {
   const pagina = await instancia.newPage();
   await pagina.setViewport({ width: 1400, height: 1800 });
-  await pagina.emulateTimezone('America/El_Salvador');
+  await pagina.emulateTimezone(ZONA_HORARIA);
   await pagina.evaluateOnNewDocument((s) => {
     localStorage.setItem('delivery.tokenAcceso', s.tokenAcceso);
     localStorage.setItem('delivery.tokenRefresco', s.tokenRefresco);
@@ -109,7 +112,7 @@ try {
   });
 
   if (rutaCaptura) await pagina.screenshot({ path: rutaCaptura, fullPage: true });
-  console.log(JSON.stringify({ codigo, zonaHoraria: 'America/El_Salvador', ...resultado }, null, 2));
+  console.log(JSON.stringify({ codigo, zonaHoraria: ZONA_HORARIA, ...resultado }, null, 2));
 } finally {
   await instancia.close();
 }

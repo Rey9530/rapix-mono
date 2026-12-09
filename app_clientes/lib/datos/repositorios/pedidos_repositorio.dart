@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../nucleo/red/dio_cliente.dart';
+import '../../nucleo/util/fechas.dart';
 import '../modelos/pedido.dart';
 
 class CrearPedidoEntrada {
@@ -50,7 +51,8 @@ class CrearPedidoEntrada {
         'longitudOrigen': longitudOrigen.toString(),
         'direccionDestino': direccionDestino,
         'metodoPago': metodoPago,
-        'programadoPara': programadoPara.toIso8601String(),
+        // Con desfase explícito: el día elegido es un día de El Salvador.
+        'programadoPara': aIsoNegocio(programadoPara),
         if (urlMapasDestino != null && urlMapasDestino!.isNotEmpty)
           'urlMapasDestino': urlMapasDestino,
         if (latitudDestino != null) 'latitudDestino': latitudDestino.toString(),
@@ -149,8 +151,8 @@ class FiltrosListadoPedidos {
 
   Map<String, dynamic> aQuery() => {
         if (estado != null) 'estado': estado,
-        if (desde != null) 'desde': desde!.toIso8601String(),
-        if (hasta != null) 'hasta': hasta!.toIso8601String(),
+        if (desde != null) 'desde': aIsoNegocio(desde!),
+        if (hasta != null) 'hasta': aIsoNegocio(hasta!),
       };
 }
 

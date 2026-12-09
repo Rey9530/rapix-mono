@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:intl/intl.dart';
 
 import '../../datos/modelos/pedido.dart';
 import '../../datos/repositorios/pedidos_repositorio.dart';
 import '../../nucleo/tema/tokens_rapix.dart';
+import '../../nucleo/util/fechas.dart';
 import 'pedidos_listado_controlador.dart';
 
 final _consultaPedidosProvider = StateProvider.autoDispose<String>((_) => '');
@@ -21,14 +21,15 @@ final _resumenPedidosProvider =
     FutureProvider.autoDispose<_ResumenPedidos>((ref) async {
   final repo = ref.watch(pedidosRepositorioProvider);
   final pedidos = await repo.listarMios();
-  final ahora = DateTime.now();
-  final inicioHoy = DateTime(ahora.year, ahora.month, ahora.day);
+  final inicioHoy = inicioDelDiaNegocio();
   final inicioSemana = inicioHoy.subtract(const Duration(days: 6));
   var hoy = 0;
   var semana = 0;
   for (final p in pedidos) {
-    if (!p.creadoEn.isBefore(inicioHoy)) hoy++;
-    if (!p.creadoEn.isBefore(inicioSemana)) semana++;
+    final creado = p.creadoEn;
+    if (creado == null) continue;
+    if (!creado.isBefore(inicioHoy)) hoy++;
+    if (!creado.isBefore(inicioSemana)) semana++;
   }
   return _ResumenPedidos(hoy: hoy, estaSemana: semana);
 });
@@ -430,7 +431,7 @@ class _PieTarjeta extends StatelessWidget {
   Widget build(BuildContext context) {
     final piezas = <Widget>[
       Text(
-        _fechaRelativa(pedido.creadoEn),
+        fechaRelativaCorta(pedido.creadoEn),
         style: GoogleFonts.inter(
           fontSize: 11,
           color: tokens(context).tintaSuave,
@@ -704,20 +705,6 @@ class _ErrorListado extends StatelessWidget {
       ],
     );
   }
-}
-
-String _fechaRelativa(DateTime fecha) {
-  final ahora = DateTime.now();
-  final inicioHoy = DateTime(ahora.year, ahora.month, ahora.day);
-  final inicioAyer = inicioHoy.subtract(const Duration(days: 1));
-  final hora = DateFormat('HH:mm');
-  if (!fecha.isBefore(inicioHoy)) {
-    return 'Hoy ${hora.format(fecha)}';
-  }
-  if (!fecha.isBefore(inicioAyer)) {
-    return 'Ayer ${hora.format(fecha)}';
-  }
-  return DateFormat('dd/MM HH:mm').format(fecha);
 }
 
 String? _etaPorEstado(String estado) {

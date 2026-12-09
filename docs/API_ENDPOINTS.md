@@ -208,6 +208,8 @@ Crear un pedido.
 }
 ```
 
+> **`programadoPara` y zona horaria.** Si el valor trae zona (`Z` o `±hh:mm`) se respeta. Si **no** la trae (`2025-04-23T00:00:00.000` o solo `2025-04-23`) se interpreta como hora de El Salvador (UTC-6), no como hora del servidor. Las apps envían el día elegido como medianoche de El Salvador (`2025-04-23T00:00:00-06:00`). Lo mismo aplica a `PATCH /pedidos/:id`.
+
 **Response** `201`:
 ```json
 {
@@ -317,7 +319,7 @@ Timeline completo del pedido.
 Pedidos asignados (filtros: `?estado=RECOGIDO`).
 
 ### `GET /repartidores/yo/recogidas-pendientes` 🔒 `REPARTIDOR`
-Pendientes de recoger en la zona del repartidor.
+Pedidos `ASIGNADO` que el repartidor debe recoger: los programados para hoy o antes y, además, los programados hasta `DIAS_ANTICIPACION_RECOGIDA` días después (hoy vale `1`: lo programado para mañana ya aparece hoy). Los días se cuentan en hora de El Salvador.
 
 ### `GET /repartidores/yo/entregas-pendientes` 🔒 `REPARTIDOR`
 Paquetes en punto de intercambio que el repartidor debe llevar a destino.

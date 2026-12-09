@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../datos/modelos/deposito.dart';
+import '../../nucleo/util/fechas.dart';
 import 'cobros_controlador.dart';
 
 String _mensajeError(Object error) {
@@ -197,7 +198,7 @@ class _TarjetaPaquetePendiente extends StatelessWidget {
             if (paquete.entregadoEn != null) ...[
               const SizedBox(height: 6),
               Text(
-                'Entregado: ${_formatoFechaCorta.format(paquete.entregadoEn!.toLocal())}',
+                'Entregado: ${_formatoFechaCorta.format(aHoraNegocio(paquete.entregadoEn!))}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
@@ -322,7 +323,7 @@ class _TarjetaDeposito extends StatelessWidget {
                         Expanded(
                           child: Text(
                             _formatoFechaGrupo.format(
-                                deposito.fechaDeposito.toLocal()),
+                                aHoraNegocio(deposito.fechaDeposito)),
                             style: tema.textTheme.titleSmall?.copyWith(
                               fontWeight: FontWeight.bold,
                             ),
