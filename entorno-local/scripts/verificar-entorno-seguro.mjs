@@ -102,7 +102,6 @@ if (!existsSync(rutaEnv)) {
     'FIREBASE_PRIVATE_KEY',
     'FIREBASE_CLIENT_EMAIL',
     'OPENAI_API_KEY',
-    'ANTHROPIC_API_KEY',
     'WHATSAPP_ACCESS_TOKEN',
     'WHATSAPP_PHONE_NUMBER_ID',
     'GOOGLE_CLIENT_ID_WEB',
@@ -110,6 +109,16 @@ if (!existsSync(rutaEnv)) {
     'GOOGLE_CLIENT_ID_IOS',
   ]) {
     if ((env[clave] ?? '') !== '') fallar(`${clave} debe estar vacío en el entorno local.`);
+  }
+  // Anthropic («Escanear viñeta»): la clave SÍ puede estar. No envía mensajes a
+  // nadie: solo lee la foto que sube el vendedor de prueba. Con ANTHROPIC_BASE_URL
+  // local se usa el servidor simulado; sin ella, la API real, que además exige
+  // arrancar con `arrancar-backend.ps1 -ConAnthropic` (la guardia de red la bloquea si no).
+  if ((env.ANTHROPIC_BASE_URL ?? '') !== '') {
+    const h = hostDe(env.ANTHROPIC_BASE_URL);
+    if (!h || !HOSTS_LOCALES.has(h)) fallar(`ANTHROPIC_BASE_URL solo puede apuntar a localhost (actual: ${env.ANTHROPIC_BASE_URL}).`);
+  } else if ((env.ANTHROPIC_API_KEY ?? '') !== '') {
+    avisos.push('ANTHROPIC_API_KEY definida sin ANTHROPIC_BASE_URL: «Escanear viñeta» usará la API real de Anthropic (solo si se arranca con -ConAnthropic).');
   }
   // Mapbox: única credencial externa permitida, y solo un token público.
   if ((env.MAPBOX_TOKEN ?? '') !== '' && !env.MAPBOX_TOKEN.startsWith('pk.')) {
@@ -158,6 +167,8 @@ for (const clave of [
   'FIREBASE_CLIENT_EMAIL',
   'OPENAI_API_KEY',
   'ANTHROPIC_API_KEY',
+  'ANTHROPIC_BASE_URL',
+  'ANTHROPIC_AUTH_TOKEN',
   'WHATSAPP_ACCESS_TOKEN',
   'DATABASE_URL',
   'SMTP_HOST',

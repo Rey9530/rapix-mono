@@ -36,6 +36,10 @@ import { AsignarMultiplePedidosDto } from './dto/asignar-multiple-pedidos.dto.js
 import { AsignarPedidoDto } from './dto/asignar-pedido.dto.js';
 import { CancelarPedidoDto } from './dto/cancelar-pedido.dto.js';
 import { CrearPedidoDto } from './dto/crear-pedido.dto.js';
+import {
+  EscaneoVinetaServicio,
+  TAMANO_MAXIMO_VINETA_BYTES,
+} from './escaneo-vineta/escaneo-vineta.servicio.js';
 import { FiltrosPedidoDto } from './dto/filtros-pedido.dto.js';
 import {
   DevolverPedidoDto,
@@ -64,6 +68,7 @@ export class PedidosControlador {
   constructor(
     private readonly servicio: PedidosServicio,
     private readonly asignacion: AsignacionServicio,
+    private readonly escaneoVineta: EscaneoVinetaServicio,
   ) {}
 
   // ─── Público — tracking (3.8) ─────────────────────
@@ -167,6 +172,27 @@ export class PedidosControlador {
           }
         : undefined,
     );
+  }
+
+  @ApiBearerAuth('autenticacion-jwt')
+  @Roles('VENDEDOR')
+  @Post('escanear-vineta')
+  @HttpCode(HttpStatus.OK)
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({
+    summary:
+      'Leer con IA la foto de una viñeta (campo "foto": JPEG, PNG o WebP de hasta 8 MB) y devolver los datos del pedido para autollenar el formulario. No crea ni guarda nada.',
+  })
+  @UseInterceptors(
+    FileInterceptor('foto', {
+      limits: { fileSize: TAMANO_MAXIMO_VINETA_BYTES, files: 1 },
+    }),
+  )
+  escanearVineta(
+    @UsuarioActual() usuario: Usuario,
+    @UploadedFile() foto?: ArchivoMultipart,
+  ) {
+    return this.escaneoVineta.escanear(usuario.id, foto);
   }
 
   @ApiBearerAuth('autenticacion-jwt')

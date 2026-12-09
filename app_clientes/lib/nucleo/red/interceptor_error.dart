@@ -50,8 +50,19 @@ class InterceptorError extends Interceptor {
         final opciones = err.requestOptions
           ..headers['Authorization'] = 'Bearer ${datos['tokenAcceso']}'
           ..extra['reintentado'] = true;
-        final reenvio = await dio.fetch<dynamic>(opciones);
-        return handler.resolve(reenvio);
+        // Un FormData ya enviado queda consumido: sin clonarlo, el reintento
+        // de una subida (foto del paquete, escaneo de viñeta) falla.
+        final cuerpo = opciones.data;
+        if (cuerpo is FormData) opciones.data = cuerpo.clone();
+        try {
+          final reenvio = await dio.fetch<dynamic>(opciones);
+          return handler.resolve(reenvio);
+        } on DioException catch (errorDelReenvio) {
+          // El token ya se renovó: si el reintento falla (una validación, una
+          // viñeta ilegible…), es un error de esa petición, no de la sesión.
+          // No se cierra la sesión; se entrega ese error a quien la hizo.
+          return handler.next(errorDelReenvio);
+        }
       } catch (_) {
         await almacen.limpiar();
         return handler.next(err);

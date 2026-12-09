@@ -287,6 +287,40 @@ Crear un pedido.
 }
 ```
 
+### `POST /pedidos/escanear-vineta` 🔒 `VENDEDOR`
+«Escanear viñeta»: lee con IA (Claude, de Anthropic) la foto de una viñeta de envío y devuelve los datos del pedido para **autollenar el formulario**. **No crea ni guarda nada**: la foto se procesa en memoria y el pedido se sigue creando con `POST /pedidos`, tras revisarlo la persona.
+
+**Body** `multipart/form-data`: campo `foto` con una imagen JPEG, PNG o WebP de hasta 8 MB. El tipo se comprueba por el contenido del archivo, no por su nombre.
+
+**Response** `200`:
+```json
+{
+  "campos": {
+    "nombreCliente":      { "valor": "María López", "confianza": "ALTA", "estado": "OK" },
+    "telefonoCliente":    { "valor": null, "confianza": null, "estado": "VACIO", "leido": "7000-123" },
+    "direccionDestino":   { "valor": "Col. Escalón, casa 4", "confianza": "MEDIA", "estado": "REVISAR" },
+    "urlMapasDestino":    { "valor": null, "confianza": null, "estado": "VACIO" },
+    "montoContraEntrega": { "valor": "25.50", "confianza": "ALTA", "estado": "OK" },
+    "notasDestino":       { "valor": null, "confianza": null, "estado": "VACIO" }
+  },
+  "restantesHoy": 97
+}
+```
+- Los campos llevan los mismos nombres que `POST /pedidos`.
+- `estado`: `OK` (se leyó con claridad), `REVISAR` (hay valor, pero la lectura es dudosa o el texto se recortó) o `VACIO` (no venía en la viñeta o no cumplía el formato). La app resalta los dos últimos.
+- `confianza` (`ALTA` | `MEDIA` | `BAJA`) es la que declara el modelo para ese dato.
+- **La normalización se hace en el servidor, no en la IA**, con las reglas de `CrearPedidoDto`: teléfono en 8 dígitos que empiezan por 2, 6 o 7 (se quita el `+503` y los separadores); enlace solo `https://maps.app.goo.gl/…`; monto mayor que 0 con dos decimales; textos sin saltos de línea y con su largo máximo. Lo que no cumple queda en `valor: null`, con lo que se leyó en `leido`.
+
+**Errores** (todos con `codigo` y un `mensaje` listo para mostrar):
+- `400 VINETA_FOTO_REQUERIDA` — falta el campo `foto`.
+- `413` — la foto pesa más de 8 MB.
+- `415 VINETA_FORMATO_NO_ADMITIDO` — no es JPEG, PNG ni WebP.
+- `422 VINETA_ILEGIBLE` — la foto no es una viñeta, no se pudo leer o no salió ningún dato. `422 VINETA_NO_PROCESABLE` — el proveedor rechazó la imagen.
+- `429 ESCANEO_VINETA_LIMITE` — más de **10 escaneos por minuto** (`motivo: "MINUTO"`) o de **100 por día** (`motivo: "DIA"`, día de El Salvador) por vendedor; incluye `reintentarEn` (ISO).
+- `503 ESCANEO_VINETA_NO_DISPONIBLE` — sin `ANTHROPIC_API_KEY`, proveedor caído o sin conexión. `504 ESCANEO_VINETA_TIEMPO_AGOTADO` — el proveedor no respondió en 20 s. Estos dos no gastan el cupo diario.
+
+Configuración: `ANTHROPIC_API_KEY`, `ANTHROPIC_MODELO_VINETAS` (por defecto `claude-sonnet-5-5`) y `ESCANEO_VINETA_TIEMPO_MAXIMO_MS` (por defecto 20 000). El log solo registra duración y tokens de cada lectura, nunca su contenido.
+
 ### `GET /pedidos` 🔒
 Lista con filtros: `?estado=ENTREGADO&zonaId=...&desde=...&hasta=...&vendedorId=...&repartidorId=...`
 

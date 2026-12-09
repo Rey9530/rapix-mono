@@ -53,6 +53,7 @@ Prefijo global: `/api/v1` (configurado en `src/main.ts` con
 | POST | `/pedidos/asignar-multiple`    | JWT | `ADMIN` |
 | **GET**  | **`/pedidos/preview-costo-envio`** | **JWT** | **`VENDEDOR`** |
 | **GET**  | **`/pedidos/contexto-vendedor`**   | **JWT** | **`VENDEDOR`** |
+| POST | `/pedidos/escanear-vineta`     | JWT | `VENDEDOR` |
 | POST | `/pedidos`                     | JWT | `VENDEDOR` |
 | GET  | `/pedidos`                     | JWT | (scoping por rol) |
 | GET  | `/pedidos/:id`                 | JWT | (scoping por rol) |
@@ -74,6 +75,24 @@ pantalla de creación de pedido en `app_clientes`.
 
 Swagger interactivo: `http://localhost:3000/api/docs` (al levantar con
 `yarn start:dev` desde `backend/`).
+
+---
+
+## Escaneo de viñetas (`escaneo-vineta/`, diciembre 2026)
+
+`POST /pedidos/escanear-vineta` lee con IA la foto de una viñeta y devuelve los
+datos para autollenar el formulario de la app. No crea ni guarda nada.
+
+| Archivo | Qué hace |
+|---|---|
+| `vineta-lectura.ts` | Esquema (zod) de lo que se le pide al modelo y sus instrucciones |
+| `lector-vineta.servicio.ts` | Único punto que habla con Anthropic (`@anthropic-ai/sdk`, salida estructurada). Traduce sus errores a un motivo propio y nunca escribe en el log lo leído |
+| `vineta-normalizacion.ts` | Normaliza en código (teléfono, enlace de Maps, monto, textos) con las reglas de `CrearPedidoDto` y decide el `estado` de cada campo |
+| `escaneo-vineta.servicio.ts` | Valida el archivo, aplica el cupo por vendedor en Redis (10/min, 100/día) y arma la respuesta y los errores HTTP |
+
+Contrato completo en `docs/API_ENDPOINTS.md`. Para probarlo sin clave real:
+`node entorno-local/scripts/anthropic-simulado.mjs` y
+`python -I entorno-local/scripts/probar-escaneo-vineta.py`.
 
 ---
 

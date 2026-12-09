@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../nucleo/red/dio_cliente.dart';
 import '../../nucleo/util/fechas.dart';
+import '../modelos/lectura_vineta.dart';
 import '../modelos/local.dart';
 import '../modelos/pedido.dart';
 
@@ -189,6 +190,18 @@ class PedidosRepositorio {
       data: FormData.fromMap(campos),
     );
     return Pedido.desdeJson(respuesta.data!);
+  }
+
+  /// «Escanear viñeta»: sube la foto y devuelve lo que la IA leyó en ella,
+  /// para autollenar el formulario. No crea ningún pedido.
+  Future<LecturaVineta> escanearVineta(XFile foto) async {
+    final respuesta = await _dio.post<Map<String, dynamic>>(
+      '/pedidos/escanear-vineta',
+      data: FormData.fromMap({
+        'foto': await MultipartFile.fromFile(foto.path, filename: foto.name),
+      }),
+    );
+    return LecturaVineta.desdeJson(respuesta.data ?? const {});
   }
 
   Future<List<Pedido>> listarMios({FiltrosListadoPedidos? filtros}) async {

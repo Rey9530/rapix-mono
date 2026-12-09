@@ -11,9 +11,9 @@ Son independientes: cada una basta por sí sola para que no salga nada.
 | # | Barrera | Dónde |
 |---|---|---|
 | 1 | `MODO_SALIENTE=dry-run`: push, correo y WhatsApp se registran en el log como `[DRY-RUN]` y no se envían | `backend/src/comun/compuerta-saliente/` |
-| 2 | Sin credenciales de proveedores (FCM, Mailgun, OpenAI, WhatsApp); el correo apunta a Mailpit local | `backend.env.plantilla` |
+| 2 | Sin credenciales de proveedores de mensajería (FCM, Mailgun, WhatsApp) ni de OpenAI; el correo apunta a Mailpit local. La clave de Anthropic sí puede estar: solo sirve para leer la foto que sube el vendedor de prueba y no contacta a nadie | `backend.env.plantilla` |
 | 3 | Datos de contacto neutralizados: sin tokens de dispositivo ni sesión de WhatsApp; teléfonos y correos ficticios | `neutralizar.sql` |
-| 4 | Guardia de red: el proceso del backend solo puede abrir conexiones a loopback (y a `api.mapbox.com` para rutas) | `scripts/guardia-red.cjs` |
+| 4 | Guardia de red: el proceso del backend solo puede abrir conexiones a loopback (y a `api.mapbox.com` para rutas; a `api.anthropic.com` únicamente si se arranca con `-ConAnthropic`) | `scripts/guardia-red.cjs` |
 | 5 | `CRON_HABILITADO=false`: las tareas programadas no corren | `backend/src/comun/utiles/tareas-programadas.ts` |
 | 6 | Preflight: el backend no arranca si la configuración no es la de este entorno | `scripts/verificar-entorno-seguro.mjs` |
 
@@ -69,6 +69,11 @@ Creadas en la copia local, con datos ficticios. La contraseña de las tres es la
   flutter run --dart-define=API_URL=http://localhost:3100/api/v1 --dart-define=MAPBOX_TOKEN=<token pk.>
   ```
   El `google-services.json` es ficticio: las apps no registran tokens de push reales.
+
+## «Escanear viñeta» (IA de Anthropic)
+
+- **Sin clave real (lo normal):** `node entorno-local/scripts/anthropic-simulado.mjs` levanta en `127.0.0.1:53111` un servidor que imita la API de Anthropic con respuestas inventadas. En `backend/.env`: `ANTHROPIC_API_KEY=clave-simulada-local` y `ANTHROPIC_BASE_URL=http://127.0.0.1:53111`. `python -I entorno-local/scripts/probar-escaneo-vineta.py` recorre todos los casos.
+- **Con la API real (solo para medir costo, tiempo y acierto):** clave real en `backend/.env`, `ANTHROPIC_BASE_URL` vacío y `pwsh entorno-local/scripts/arrancar-backend.ps1 -ConAnthropic`. Lo único que sale hacia Anthropic es la foto que se sube al endpoint; ningún dato de la copia de la base. `python -I entorno-local/scripts/medir-escaneo-vinetas.py <carpeta de fotos>` imprime solo números, nunca lo leído.
 
 ## Si hace falta un envío real
 

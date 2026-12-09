@@ -105,6 +105,8 @@ Este glosario es la **fuente de verdad** para traducciones del dominio. Cualquie
 | RiderZone | ZonaRepartidor |
 | ExchangePoint | PuntoIntercambio |
 | Order | Pedido |
+| Shipping label | Viñeta |
+| Label scan | Escaneo de viñeta (`escanear-vineta`) |
 | OrderEvent | EventoPedido |
 | OrderEventType | TipoEventoPedido (`AVISO_EN_CAMINO`, `AVISO_LLEGADA`) |
 | Pickup notice (on my way / arrived) | Aviso de recogida (`EN_CAMINO`, `LLEGUE`) |

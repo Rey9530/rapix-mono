@@ -109,6 +109,18 @@ export const esquemaValidacionEnv = Joi.object({
     .max(1440)
     .default(60),
 
+  // «Escanear viñeta» (IA de vision de Anthropic). Sin ANTHROPIC_API_KEY el
+  // endpoint responde 503 y el backend levanta igual. ANTHROPIC_BASE_URL solo
+  // se usa en pruebas locales, para apuntar a un servidor simulado.
+  ANTHROPIC_API_KEY: Joi.string().optional().allow(''),
+  ANTHROPIC_BASE_URL: Joi.string().uri().optional().allow(''),
+  ANTHROPIC_MODELO_VINETAS: Joi.string().default('claude-sonnet-5-5'),
+  ESCANEO_VINETA_TIEMPO_MAXIMO_MS: Joi.number()
+    .integer()
+    .min(1000)
+    .max(60000)
+    .default(20000),
+
   // Interruptor global de envios salientes (push, correo, WhatsApp, SMS).
   // `dry-run` registra en el log lo que se habria enviado y no envia nada.
   // Sin valor: `real` solo si NODE_ENV=production; en cualquier otro entorno,

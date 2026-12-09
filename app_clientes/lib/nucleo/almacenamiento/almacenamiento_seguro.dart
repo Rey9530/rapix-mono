@@ -13,6 +13,7 @@ class AlmacenamientoSeguro {
   static const _claveTema = 'tema_app';
   static const _claveTokenFcm = 'token_fcm';
   static const _claveConsejoAvisoLlegada = 'consejo_aviso_llegada_visto';
+  static const _claveTutorialEscaneoVineta = 'tutorial_escaneo_vineta_visto';
 
   Future<void> guardarTokens({
     required String tokenAcceso,
@@ -49,6 +50,14 @@ class AlmacenamientoSeguro {
 
   Future<void> marcarConsejoAvisoLlegadaVisto() =>
       _almacen.write(key: _claveConsejoAvisoLlegada, value: '1');
+
+  /// El tutorial de «Escanear viñeta» es obligatorio la primera vez en cada
+  /// teléfono: la marca tampoco se borra al cerrar sesión.
+  Future<bool> tutorialEscaneoVinetaVisto() async =>
+      await _almacen.read(key: _claveTutorialEscaneoVineta) == '1';
+
+  Future<void> marcarTutorialEscaneoVinetaVisto() =>
+      _almacen.write(key: _claveTutorialEscaneoVineta, value: '1');
 
   Future<void> limpiar() async {
     await _almacen.delete(key: _claveTokenAcceso);

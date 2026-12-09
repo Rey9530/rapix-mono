@@ -9,12 +9,17 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
+import '../../datos/modelos/lectura_vineta.dart';
 import '../../datos/modelos/local.dart';
 import '../../datos/modelos/usuario.dart';
 import '../../datos/repositorios/pedidos_repositorio.dart';
+import '../../nucleo/almacenamiento/almacenamiento_seguro.dart';
 import '../../nucleo/tema/tokens_rapix.dart';
 import '../../nucleo/util/fechas.dart';
 import '../autenticacion/autenticacion_controlador.dart';
+import 'escaneo_vineta/escaneo_vineta.dart';
+import 'escaneo_vineta/tarjeta_escanear_vineta.dart';
+import 'escaneo_vineta/tutorial_escaneo_vineta.dart';
 import 'pedidos_listado_controlador.dart';
 import 'selector_local_pedido.dart';
 
@@ -75,6 +80,43 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
 
   DateTime _fechaEntrega = _fechaMinimaEntrega();
 
+  // ─── Escanear viñeta ──────────────────────────────
+  bool _escaneando = false;
+
+  /// Campos resaltados tras el escaneo, con el texto de su aviso.
+  final _avisosEscaneo = <CampoEscaneado, String>{};
+
+  /// Lo que el escaneo dejó en cada campo: al editarlo, el aviso se quita.
+  final _valoresEscaneo = <CampoEscaneado, String>{};
+  String? _resumenEscaneo;
+
+  late final _controlesEscaneo = <CampoEscaneado, TextEditingController>{
+    CampoEscaneado.nombre: _nombreCliente,
+    CampoEscaneado.telefono: _telefonoCliente,
+    CampoEscaneado.direccion: _direccionDestino,
+    CampoEscaneado.urlMapas: _urlMapsDestino,
+    CampoEscaneado.monto: _montoContraEntrega,
+    CampoEscaneado.notas: _notasDestino,
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _controlesEscaneo.forEach((campo, control) {
+      control.addListener(() => _alEditarCampoEscaneado(campo, control));
+    });
+  }
+
+  /// En cuanto la persona corrige un campo resaltado, deja de resaltarse.
+  void _alEditarCampoEscaneado(
+    CampoEscaneado campo,
+    TextEditingController control,
+  ) {
+    if (!_avisosEscaneo.containsKey(campo)) return;
+    if (control.text == (_valoresEscaneo[campo] ?? '')) return;
+    setState(() => _avisosEscaneo.remove(campo));
+  }
+
   @override
   void dispose() {
     _desplazamiento.dispose();
@@ -88,8 +130,8 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
     super.dispose();
   }
 
-  Future<void> _elegirFoto() async {
-    final origen = await showModalBottomSheet<ImageSource>(
+  Future<ImageSource?> _elegirOrigenImagen() {
+    return showModalBottomSheet<ImageSource>(
       context: context,
       backgroundColor: tokens(context).superficie,
       shape: const RoundedRectangleBorder(
@@ -123,6 +165,10 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
         ),
       ),
     );
+  }
+
+  Future<void> _elegirFoto() async {
+    final origen = await _elegirOrigenImagen();
     if (origen == null) return;
     try {
       final imagen = await _selectorImagen.pickImage(
@@ -137,6 +183,133 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
       if (!mounted) return;
       _mostrarSnack('No se pudo abrir el selector: $e');
     }
+  }
+
+  // ─── Escanear viñeta ──────────────────────────────
+
+  Future<void> _verTutorialEscaneo() =>
+      TutorialEscaneoVineta.mostrar(context, primeraVez: false);
+
+  Future<void> _escanearVineta() async {
+    if (_escaneando || _enviando) return;
+    // La primera vez el tutorial es obligatorio: sin terminarlo no se escanea.
+    final almacen = ref.read(almacenamientoSeguroProvider);
+    if (!await almacen.tutorialEscaneoVinetaVisto()) {
+      if (!mounted) return;
+      final terminado = await TutorialEscaneoVineta.mostrar(
+        context,
+        primeraVez: true,
+      );
+      if (!terminado) return;
+      await almacen.marcarTutorialEscaneoVinetaVisto();
+    }
+    if (!mounted) return;
+    final origen = await _elegirOrigenImagen();
+    if (origen == null) return;
+    final XFile? imagen;
+    try {
+      // Misma compresión que la foto del paquete.
+      imagen = await _selectorImagen.pickImage(
+        source: origen,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 80,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      _mostrarSnack(
+        'No se pudo abrir la cámara o la galería. Revisa los permisos de Rapix.',
+      );
+      return;
+    }
+    if (imagen == null || !mounted) return;
+
+    setState(() => _escaneando = true);
+    ExcepcionEscaneoVineta? fallo;
+    try {
+      final lectura = await ref
+          .read(pedidosRepositorioProvider)
+          .escanearVineta(imagen);
+      if (!mounted) return;
+      _aplicarLectura(lectura);
+    } on DioException catch (e) {
+      fallo = ExcepcionEscaneoVineta.desdeDio(e);
+    } catch (_) {
+      fallo = const ExcepcionEscaneoVineta(
+        TipoFalloEscaneo.servicio,
+        'No se pudo escanear la viñeta. Inténtalo de nuevo o llena el pedido '
+        'a mano.',
+      );
+    } finally {
+      if (mounted) setState(() => _escaneando = false);
+    }
+    // Si falla, el formulario queda tal como estaba.
+    if (fallo != null && mounted) await _mostrarFalloEscaneo(fallo);
+  }
+
+  /// Vuelca la lectura en el formulario. Solo se escribe donde se leyó algo;
+  /// lo que la persona ya había escrito y la viñeta no trae, se conserva.
+  void _aplicarLectura(LecturaVineta lectura) {
+    final avisos = <CampoEscaneado, String>{};
+    final valores = <CampoEscaneado, String>{};
+    for (final campo in CampoEscaneado.values) {
+      final leido = lectura.campo(campo);
+      if (leido.tieneValor) {
+        valores[campo] = leido.valor!;
+      } else if (_controlesEscaneo[campo]!.text.trim().isNotEmpty) {
+        continue;
+      } else {
+        valores[campo] = '';
+      }
+      final aviso = avisoDeCampo(campo, leido);
+      if (aviso != null) avisos[campo] = aviso;
+    }
+    // Primero el estado y después el texto: así los oyentes de los campos no
+    // toman el autollenado por una corrección de la persona.
+    setState(() {
+      _avisosEscaneo
+        ..clear()
+        ..addAll(avisos);
+      _valoresEscaneo
+        ..clear()
+        ..addAll(valores);
+      if (lectura.montoContraEntrega.tieneValor) {
+        _metodoPago = 'CONTRA_ENTREGA';
+      }
+      _resumenEscaneo = resumenDeEscaneo(avisos.length);
+    });
+    valores.forEach((campo, valor) {
+      if (valor.isNotEmpty) _controlesEscaneo[campo]!.text = valor;
+    });
+    if (_desplazamiento.hasClients) {
+      _desplazamiento.animateTo(
+        0,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
+  Future<void> _mostrarFalloEscaneo(ExcepcionEscaneoVineta fallo) async {
+    final reintentar = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(fallo.titulo),
+        content: Text(fallo.mensaje),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(fallo.sePuedeReintentar ? 'Llenar a mano' : 'Entendido'),
+          ),
+          if (fallo.sePuedeReintentar)
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Reintentar'),
+            ),
+        ],
+      ),
+    );
+    if (reintentar == true && mounted) await _escanearVineta();
   }
 
   Future<void> _pegarLink() async {
@@ -200,6 +373,9 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
       _metodoPago = 'CONTRA_ENTREGA';
       _foto = null;
       _fechaEntrega = _fechaMinimaEntrega();
+      _avisosEscaneo.clear();
+      _valoresEscaneo.clear();
+      _resumenEscaneo = null;
     });
   }
 
@@ -475,7 +651,23 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
           onPressed: () => context.pop(),
         ),
       ),
-      body: SafeArea(
+      body: Stack(
+        children: [
+          _cuerpoFormulario(locales),
+          if (_escaneando) const CapaLeyendoVineta(),
+        ],
+      ),
+      bottomNavigationBar: _BarraInferiorCrear(
+        cargando: _enviando,
+        alPresionar: _enviando || _escaneando ? null : _enviar,
+        metodoPago: _metodoPago,
+        controladorMonto: _montoContraEntrega,
+      ),
+    );
+  }
+
+  Widget _cuerpoFormulario(List<Local> locales) {
+    return SafeArea(
         bottom: false,
         child: Form(
           key: _formulario,
@@ -485,6 +677,12 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                TarjetaEscanearVineta(
+                  alEscanear: _escaneando || _enviando ? null : _escanearVineta,
+                  alVerTutorial: _verTutorialEscaneo,
+                  resumen: _resumenEscaneo,
+                  porRevisar: _avisosEscaneo.length,
+                ),
                 SelectorLocalPedido(
                   locales: locales,
                   seleccionado: resolverLocalDelPedido(locales, _localId),
@@ -502,6 +700,7 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
                       etiqueta: 'NOMBRE COMPLETO',
                       icono: Icons.person_outline,
                       controlador: _nombreCliente,
+                      aviso: _avisosEscaneo[CampoEscaneado.nombre],
                       capitalizacion: TextCapitalization.words,
                       validador: (v) =>
                           (v == null || v.trim().isEmpty) ? 'Requerido' : null,
@@ -510,6 +709,7 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
                       etiqueta: 'TELÉFONO',
                       icono: Icons.phone_outlined,
                       controlador: _telefonoCliente,
+                      aviso: _avisosEscaneo[CampoEscaneado.telefono],
                       teclado: TextInputType.phone,
                       hint: '70001234',
                       ultimo: true,
@@ -531,6 +731,8 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
                       etiqueta: 'DIRECCIÓN',
                       icono: Icons.place_outlined,
                       controlador: _direccionDestino,
+                      aviso: _avisosEscaneo[CampoEscaneado.direccion],
+                      multilinea: true,
                       hint: 'Calle, colonia, referencias',
                       validador: (v) =>
                           (v == null || v.trim().isEmpty) ? 'Requerido' : null,
@@ -554,6 +756,7 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
                       etiqueta: 'URL DE GOOGLE MAPS (OPCIONAL)',
                       icono: Icons.link,
                       controlador: _urlMapsDestino,
+                      aviso: _avisosEscaneo[CampoEscaneado.urlMapas],
                       teclado: TextInputType.url,
                       hint: 'https://maps.app.goo.gl/...',
                       ayuda:
@@ -573,6 +776,7 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
                       etiqueta: 'NOTAS PARA EL REPARTIDOR',
                       icono: Icons.sticky_note_2_outlined,
                       controlador: _notasDestino,
+                      aviso: _avisosEscaneo[CampoEscaneado.notas],
                       multilinea: true,
                       hint: 'Opcional · Portón verde, tocar timbre 2 veces…',
                       ultimo: true,
@@ -636,6 +840,7 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
                             const SizedBox(height: 6),
                             _CampoMonto(
                               controlador: _montoContraEntrega,
+                              aviso: _avisosEscaneo[CampoEscaneado.monto],
                               validador: (v) {
                                 if (_metodoPago != 'CONTRA_ENTREGA') {
                                   return null;
@@ -657,13 +862,6 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
             ),
           ),
         ),
-      ),
-      bottomNavigationBar: _BarraInferiorCrear(
-        cargando: _enviando,
-        alPresionar: _enviando ? null : _enviar,
-        metodoPago: _metodoPago,
-        controladorMonto: _montoContraEntrega,
-      ),
     );
   }
 }
@@ -747,6 +945,7 @@ class _CampoFormulario extends StatelessWidget {
     this.teclado,
     this.hint,
     this.ayuda,
+    this.aviso,
     this.multilinea = false,
     this.capitalizacion,
     this.validador,
@@ -759,6 +958,9 @@ class _CampoFormulario extends StatelessWidget {
   final TextInputType? teclado;
   final String? hint;
   final String? ayuda;
+
+  /// Aviso del escaneo de viñeta: resalta el campo en ámbar.
+  final String? aviso;
   final bool multilinea;
   final TextCapitalization? capitalizacion;
   final String? Function(String?)? validador;
@@ -768,6 +970,7 @@ class _CampoFormulario extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
+        color: aviso == null ? null : TokensRapix.ambar.withValues(alpha: 0.16),
         border: ultimo
             ? null
             : Border(bottom: BorderSide(color: tokens(context).contornoSuave)),
@@ -833,6 +1036,10 @@ class _CampoFormulario extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (aviso != null) ...[
+                  const SizedBox(height: 4),
+                  AvisoDeCampoEscaneado(texto: aviso!),
+                ],
                 if (ayuda != null) ...[
                   const SizedBox(height: 4),
                   Text(
@@ -1157,18 +1364,42 @@ class _OpcionPago extends StatelessWidget {
 }
 
 class _CampoMonto extends StatelessWidget {
-  const _CampoMonto({required this.controlador, required this.validador});
+  const _CampoMonto({
+    required this.controlador,
+    required this.validador,
+    this.aviso,
+  });
 
   final TextEditingController controlador;
   final String? Function(String?)? validador;
 
+  /// Aviso del escaneo de viñeta: resalta el monto en ámbar.
+  final String? aviso;
+
   @override
   Widget build(BuildContext context) {
+    final campo = _campo(context);
+    if (aviso == null) return campo;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        campo,
+        const SizedBox(height: 6),
+        AvisoDeCampoEscaneado(texto: aviso!),
+      ],
+    );
+  }
+
+  Widget _campo(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: tokens(context).superficieAlt,
+        color: aviso == null
+            ? tokens(context).superficieAlt
+            : TokensRapix.ambar.withValues(alpha: 0.16),
         borderRadius: BorderRadius.circular(TokensRapix.radioMd),
+        border: aviso == null ? null : Border.all(color: TokensRapix.ambar),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.baseline,

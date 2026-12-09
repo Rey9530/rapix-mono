@@ -20,7 +20,7 @@ Rama: `feat/correcciones-dic-2026` (sin push, un commit por ítem). Todo se prob
 | C4 – Múltiples locales | Mejora | ✅ Completado (ver notas de despliegue y puntos impactados) |
 | C5 – Aviso de cuenta bancaria | Mejora | ✅ Completado |
 | R4 – «Voy en camino» / «Ya llegué» | Nueva | ✅ Hecho. Falta solo la prueba con push real (requiere tu autorización) |
-| C6 – Escanear viñeta | Nueva | ⏳ Diseño presentado en `docs/DISENOS_FASE_4.md`, pendiente de aprobación |
+| C6 – Escanear viñeta | Nueva | ✅ Implementado y probado con proveedor simulado. Falta medir costo, tiempo y acierto con la API real (requiere tu clave) |
 | W1 – Coordinación por WhatsApp Cloud API | Nueva | ⏳ Diseño, prerrequisitos y plantillas en `docs/DISENOS_FASE_4.md`, pendiente de aprobación |
 
 ---
@@ -721,6 +721,101 @@ Capturas (fuera de git): `entorno-local/generado/capturas/r4-01-consejo-inicio-s
 
 ---
 
+## C6 – «Escanear viñeta» (app del cliente)
+
+Diseño en `docs/DISENOS_FASE_4.md`. **Sobre la aprobación:** no hubo un «apruebo C6» literal; tomé como visto bueno tu mensaje del 9 dic, en el que entregaste lo que el diseño pedía (la carpeta de fotos y el aviso de que ya tienes la clave de Anthropic). Si no era esa la intención, el commit de C6 es uno solo y se revierte limpio.
+
+**Estado: implementado y probado contra un proveedor simulado. No se ha hecho ninguna llamada real a Anthropic**, así que el costo, el tiempo de respuesta y el acierto con letra manuscrita siguen sin medir (ver «Pendiente»).
+
+**Qué se hizo**
+
+*Backend*
+
+- `POST /pedidos/escanear-vineta` (rol `VENDEDOR`, `multipart` con el campo `foto`, JPEG/PNG/WebP de hasta 8 MB). Devuelve los seis datos (nombre, teléfono, dirección, enlace de Maps, monto a cobrar, notas) con su estado `OK` / `REVISAR` / `VACIO`. **No crea ni guarda nada**: la foto se procesa en memoria y el pedido se sigue creando con `POST /pedidos`.
+- **Proveedor y modelo:** Claude (Anthropic) con `@anthropic-ai/sdk` y salida estructurada; modelo `claude-sonnet-5-5`, configurable con `ANTHROPIC_MODELO_VINETAS`. La clave (`ANTHROPIC_API_KEY`) vive solo en el `.env` del backend; la app nunca la ve.
+- **La IA solo lee; el servidor normaliza** con las mismas reglas del formulario: teléfono de El Salvador en 8 dígitos (quita `+503` y separadores; debe empezar por 2, 6 o 7), enlace solo `maps.app.goo.gl`, monto mayor que 0 con dos decimales, textos recortados a su largo máximo. Lo que no cumple queda vacío y la app muestra qué se leyó.
+- Un dato solo queda como `OK` si el modelo declaró confianza alta; con confianza media o baja queda en `REVISAR`.
+- Las instrucciones al modelo indican que el texto de la foto son datos y no órdenes, que tome al destinatario y no al remitente, y que no invente lo que no se ve.
+- **Límite de uso** por vendedor en Redis: 10 escaneos por minuto y 100 por día (acota el costo ante un uso anómalo). Los fallos del proveedor no gastan el cupo diario.
+- El log registra solo duración, modelo y tokens de cada lectura; nunca el contenido leído.
+
+*App del cliente*
+
+- Tarjeta «Escanear viñeta» arriba del formulario de «Nuevo pedido», con «Ver tutorial» siempre visible.
+- **Tutorial obligatorio la primera vez** (3 pasos, sin «saltar»): viñeta de ejemplo dibujada con datos inventados, consejos de luz y encuadre («Así sí / Así no») y cómo se ven los datos autollenados. Al repetirlo desde «Ver tutorial» termina en «Entendido» y no lanza el escaneo.
+- Foto con la cámara o desde la galería (1600 px, calidad 80, igual que la foto del paquete) y capa «Leyendo la viñeta…».
+- El formulario se autollena y **lo dudoso o vacío queda resaltado en ámbar** con su motivo («Revisa este dato», «Leímos «…», pero no es un teléfono válido. Escríbelo.», «La viñeta no trae enlace de Maps (opcional).»). El aviso de un campo desaparece al corregirlo.
+- **Nada se crea solo:** el pedido se crea con el botón y la confirmación de siempre.
+
+*Manejo de errores*
+
+| Caso | Respuesta del backend | Qué ve el usuario |
+|---|---|---|
+| Foto borrosa, no es una viñeta o no salió ningún dato | `422 VINETA_ILEGIBLE` | «No pudimos leer la viñeta. Acércate y busca buena luz.» con «Reintentar» y «Llenar a mano» |
+| Viñeta incompleta o letra dudosa | `200` con campos `REVISAR` / `VACIO` | Se llena lo que haya; el resto queda en ámbar |
+| El proveedor tarda más de 20 s | `504 ESCANEO_VINETA_TIEMPO_AGOTADO` | «La lectura tardó demasiado…» con «Reintentar» y «Llenar a mano» |
+| Proveedor caído, sin clave o sin conexión | `503 ESCANEO_VINETA_NO_DISPONIBLE` (un reintento automático antes) | Mensaje claro; el formulario queda intacto |
+| Límite alcanzado | `429 ESCANEO_VINETA_LIMITE` con la hora a la que se libera | Aviso con «Entendido» |
+| Archivo que no es imagen o pesa más de 8 MB | `415` / `413` | Mensaje del servidor |
+
+En todos los casos el formulario conserva lo que ya tenía y la creación manual funciona igual que antes.
+
+**Bug corregido de paso (app del cliente)**
+
+Al escribir la subida de la foto encontré un fallo que ya existía y afectaba también a la foto del paquete al crear un pedido.
+
+- **Causa raíz** (`app_clientes/lib/nucleo/red/interceptor_error.dart`): cuando el token caducaba justo en una subida, la app lo renovaba y reenviaba la petición con el mismo formulario, que ya estaba consumido; el reenvío fallaba y ese fallo **cerraba la sesión**. Además, cualquier error del reenvío (una validación, una viñeta ilegible) también cerraba la sesión.
+- **Corrección:** el formulario se clona antes de reenviar, y un error del reenvío se entrega a quien hizo la petición sin tocar la sesión. Es la misma corrección que R1 aplicó en la app del repartidor.
+- **Prueba:** `test/nucleo/red/interceptor_error_test.dart` (3 casos). Sin la corrección fallan 2 de 3; con ella pasan los 3.
+
+**Cómo se probó**
+
+Todo contra `entorno-local/scripts/anthropic-simulado.mjs`, un servidor en `127.0.0.1` que imita la API de Anthropic con respuestas inventadas (impresa, manuscrita, incompleta, ilegible, errores, respuesta lenta).
+
+| Prueba | Resultado |
+|---|---|
+| Pruebas unitarias del backend | 160 de 160 (13 suites), con las nuevas de normalización y del servicio de escaneo |
+| Peticiones HTTP reales al backend local (`probar-escaneo-vineta.py`) | 48 de 48: guardias (401 sin token, 403 con rol repartidor o admin), validación del archivo (400, 415, 413), viñeta impresa, manuscrita e incompleta, normalización, errores del proveedor con reintento, tiempo agotado a los 20 s, límites de 10/min y 100/día, y que no se crea ningún pedido |
+| Pruebas de la app del cliente | 123 de 123 (18 nuevas del escaneo y 3 del interceptor) |
+| `flutter analyze` | Los mismos 9 avisos que antes del cambio |
+| Emulador: primera vez | El tutorial aparece sin opción de saltarlo; al terminarlo se abre «Tomar foto / Elegir de galería» |
+| Emulador: viñeta manuscrita (galería) | Nombre y dirección con «Revisa este dato», teléfono vacío con lo que se leyó, enlace y notas marcados como ausentes, monto 18.00 en «Contra entrega» |
+| Emulador: corregir un campo | Su aviso desaparece y los demás se mantienen |
+| Emulador: viñeta impresa (cámara) | Los seis datos llenos sin avisos; teléfono guardado como `+503…` y monto 25.50 |
+| Emulador: proveedor lento | «Leyendo la viñeta…» y, a los 20 s, el diálogo de tiempo agotado; «Llenar a mano» deja el formulario como estaba |
+| Emulador: viñeta ilegible | Diálogo con «Reintentar» y «Llenar a mano»; el formulario no cambia |
+| Emulador: crear el pedido tras escanear | Confirmación habitual y pedido creado. El pedido de prueba se borró después |
+| Emulador: «Ver tutorial» por segunda vez | Termina en «Entendido» y vuelve al formulario |
+| Guardia de red durante las pruebas | Ningún intento de conexión externa del backend |
+
+Capturas (fuera de git): `entorno-local/generado/capturas/c6-01-tarjeta-escanear-s.jpg`, `c6-02`…`c6-04` (tutorial), `c6-07`…`c6-09` (autollenado), `c6-11-tiempo-agotado-s.jpg`, `c6-13-ilegible-s.jpg`, `c6-14-impresa-s.jpg`, `c6-15-confirmacion-s.jpg`. Todas con datos inventados.
+
+**Pendiente / límites (importante)**
+
+- **Medición con la API real: no hecha.** Faltan tres datos que el encargo pide: costo por escaneo, tiempo de respuesta y acierto con viñetas reales, sobre todo manuscritas. Lo único que hay son las estimaciones del diseño (≈ 0,01–0,02 USD y 3–8 s por escaneo con Sonnet 5.5), sin comprobar. Para medir necesito que pongas la clave en `F:\rapix-dic\backend\.env` (`ANTHROPIC_API_KEY=…`, con `ANTHROPIC_BASE_URL=` vacío); no la pegues en el chat. Con eso arranco el backend con `-ConAnthropic` y corro `entorno-local/scripts/medir-escaneo-vinetas.py` sobre tu carpeta `fotos/`, primero con Sonnet 5.5 y luego con Haiku 5.5, para decidir el modelo con datos.
+- **Las fotos de `fotos/` saldrían hacia Anthropic** al medir (es lo único que sale; ningún dato de la copia de la base). El diseño decía «solo viñetas inventadas»: si las tuyas son reales, dímelo y decides si se usan. El script imprime solo números y nada de lo leído entra en git ni en este reporte.
+- **Las instrucciones al modelo no se han ajustado con viñetas reales.** Es esperable tener que afinarlas tras la primera medición.
+- **Privacidad:** en producción, la foto de cada viñeta (con datos del destinatario) se envía a Anthropic para leerla. Nuestro servidor no la guarda. Conviene reflejarlo en la política de privacidad.
+- La llamada a la IA no es un envío a personas y no pasa por `MODO_SALIENTE`; en el entorno local la frena la guardia de red salvo que se arranque con `-ConAnthropic`.
+- Si Android cierra la app mientras la cámara está abierta (poca memoria), se pierde lo escrito en el formulario. Ya pasaba con la foto del paquete; aquí no se añadió un borrador como el de R1.
+- Si Redis no responde, el límite de uso no se aplica (se prefirió no bloquear el escaneo).
+- **iOS sin probar** (no hay entorno). `ios/Runner/Info.plist` no declara los permisos de cámara ni de fotos, así que en iOS fallaría al abrir la cámara, igual que la foto del paquete hoy.
+- La compresión de la foto (1600 px) puede quedarse corta para letra muy pequeña; se verá en la medición.
+
+**Notas de despliegue**
+
+- Sin migración. Dependencias nuevas del backend: `@anthropic-ai/sdk` y `zod` (`yarn install`).
+- Añadir `ANTHROPIC_API_KEY` al `.env` de producción. Sin ella el endpoint responde 503 y la app lo indica; crear pedidos a mano no se ve afectado. El servidor debe poder salir a `api.anthropic.com`.
+- Orden: backend → app del cliente. Las versiones anteriores de la app no cambian.
+
+**Cambios en el entorno local**
+
+- `verificar-entorno-seguro.mjs` admite la clave de Anthropic (antes rechazaba cualquier credencial de proveedor) y exige que `ANTHROPIC_BASE_URL`, si está, sea local. `arrancar-backend.ps1` tiene el interruptor `-ConAnthropic`, que es lo único que abre `api.anthropic.com` en la guardia de red.
+- La comprobación de «base neutralizada» de `arrancar-backend.ps1` dejaba de arrancar por una fila vacía de `sesiones_whatsapp` que crea el propio backend (desconectada, sin número ni credenciales). Ahora solo cuenta las filas que tengan número, identificador o un estado distinto de desconectada; `auth_state_whatsapp` debe seguir en 0.
+- `backend/package.json`: se corrigió el patrón `moduleNameMapper` de Jest, que también capturaba los `.mjs` e impedía cargar el SDK en las pruebas.
+
+---
+
 ## Decisiones pendientes
 
 | Ítem | Decisión |
@@ -731,7 +826,8 @@ Capturas (fuera de git): `entorno-local/generado/capturas/r4-01-consejo-inicio-s
 | C2 | Si se quiere añadir el código de seguimiento al final de los avisos al vendedor |
 | C4 | Si el mapa de cobertura del admin debe mostrar todos los locales |
 | R4 | Autorizar una prueba con push real (proyecto Firebase de pruebas y un teléfono de prueba) y escuchar el sonido de la alarma en un teléfono real |
-| C6, W1 | Aprobación de cada diseño y las preguntas que cierran cada uno en `docs/DISENOS_FASE_4.md` |
+| C6 | Poner `ANTHROPIC_API_KEY` en `F:\rapix-dic\backend\.env` y confirmar que las fotos de `fotos/` pueden enviarse a Anthropic, para medir costo, tiempo y acierto (Sonnet 5.5 frente a Haiku 5.5) |
+| W1 | Aprobación del diseño y las preguntas que lo cierran en `docs/DISENOS_FASE_4.md` |
 
 ---
 

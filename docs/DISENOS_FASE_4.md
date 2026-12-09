@@ -62,6 +62,8 @@ Lo único que suena en iOS con el teléfono en silencio son las *critical alerts
 
 ## C6 – «Escanear viñeta» en la app del cliente
 
+> **Estado:** implementado el 9 dic 2026 con el proveedor simulado en local. Falta la medición con la API real (costo, tiempo y acierto con las fotos de viñetas). Resultado, pruebas y pendientes en `REPORTE_CORRECCIONES.md`, sección C6.
+
 ### Flujo
 
 1. En «Nuevo pedido» aparece una segunda opción arriba del formulario: **«Escanear viñeta»**.
