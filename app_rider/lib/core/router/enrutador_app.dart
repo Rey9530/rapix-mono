@@ -9,6 +9,7 @@ import '../../features/autenticacion/pantalla_inicio_sesion.dart';
 import '../../features/billetera/pantalla_billetera.dart';
 import '../../features/cierre/pantalla_cierre_diario.dart';
 import '../../features/en_curso/pantalla_lista_en_curso.dart';
+import '../../features/entregas/borrador_entrega.dart';
 import '../../features/entregas/pantalla_comprobante_entrega.dart';
 import '../../features/entregas/pantalla_detalle_entrega.dart';
 import '../../features/entregas/pantalla_lista_entregas.dart';
@@ -44,7 +45,7 @@ final enrutadorAppProveedor = Provider<GoRouter>((ref) {
   enrutador = GoRouter(
     initialLocation: '/splash',
     refreshListenable: _NotifierAuth(ref),
-    redirect: (context, state) {
+    redirect: (context, state) async {
       final auth = ref.read(controladorAutenticacionProveedor);
       final ruta = state.matchedLocation;
 
@@ -61,7 +62,12 @@ final enrutadorAppProveedor = Provider<GoRouter>((ref) {
 
       if (!estaAutenticado && !esPublica) return '/login';
       if (estaAutenticado && (ruta == '/login' || ruta == '/splash')) {
-        return '/inicio/recogidas';
+        // Si quedó una entrega a medias (Android cerró la app con la cámara
+        // abierta), se vuelve directo a su comprobante.
+        return rutaDeInicio(
+          ref.read(almacenBorradorEntregaProveedor),
+          auth.value!.id,
+        );
       }
       return null;
     },

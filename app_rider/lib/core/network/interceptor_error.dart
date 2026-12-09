@@ -30,6 +30,10 @@ class InterceptorError extends Interceptor {
           final opciones = err.requestOptions
             ..headers['Authorization'] = 'Bearer $tokenAcceso'
             ..extra['_reintentadoTrasRefresh'] = true;
+          // Un FormData ya enviado queda consumido: sin clonarlo, el reintento
+          // de una subida (la foto de entrega) falla y se cierra la sesión.
+          final datos = opciones.data;
+          if (datos is FormData) opciones.data = datos.clone();
           final respuesta = await dio.fetch<dynamic>(opciones);
           return handler.resolve(respuesta);
         }

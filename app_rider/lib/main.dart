@@ -12,6 +12,14 @@ import 'servicios/manejador_background.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Un error no capturado no debe pasar sin rastro: se registra y la app
+  // sigue funcionando.
+  PlatformDispatcher.instance.onError = (error, pila) {
+    debugPrint('Error no capturado: $error');
+    debugPrintStack(stackTrace: pila);
+    return true;
+  };
+
   // Mapbox: el token se inyecta vía --dart-define=MAPBOX_TOKEN=pk.xxx.
   if (Entorno.tokenMapbox.isNotEmpty) {
     MapboxOptions.setAccessToken(Entorno.tokenMapbox);

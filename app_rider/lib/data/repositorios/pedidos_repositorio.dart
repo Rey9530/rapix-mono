@@ -164,7 +164,13 @@ class PedidosRepositorio {
       final r = await _dio.post<Map<String, dynamic>>(
         '/pedidos/$id/entregar',
         data: form,
-        options: Options(contentType: 'multipart/form-data'),
+        // Subir una foto con datos móviles lentos tarda más que una petición
+        // normal: se amplían los tiempos solo para esta llamada.
+        options: Options(
+          contentType: 'multipart/form-data',
+          sendTimeout: const Duration(seconds: 60),
+          receiveTimeout: const Duration(seconds: 60),
+        ),
       );
       return Pedido.fromJson(r.data!);
     } on DioException catch (e) {

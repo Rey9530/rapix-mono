@@ -32,12 +32,30 @@ class _PantallaCierreDiarioEstado extends ConsumerState<PantallaCierreDiario> {
   }
 
   Future<void> _capturarFoto() async {
-    final imagen = await ImagePicker().pickImage(
-      source: ImageSource.camera,
-      maxWidth: 1600,
-      imageQuality: 80,
-    );
-    if (imagen != null) setState(() => _foto = File(imagen.path));
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final imagen = await ImagePicker().pickImage(
+        source: ImageSource.camera,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 80,
+        requestFullMetadata: false,
+      );
+      if (imagen != null && mounted) {
+        setState(() => _foto = File(imagen.path));
+      }
+    } catch (_) {
+      // Permiso denegado o cámara no disponible: se avisa en vez de fallar
+      // en silencio.
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'No se pudo abrir la cámara. Revisa el permiso de cámara de Rapix.',
+          ),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
   }
 
   Future<void> _enviar() async {

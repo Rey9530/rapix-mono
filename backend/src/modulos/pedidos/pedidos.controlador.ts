@@ -305,10 +305,15 @@ export class PedidosControlador {
     summary: 'EN_REPARTO → ENTREGADO (multipart con foto obligatoria)',
   })
   @UseInterceptors(
-    FileFieldsInterceptor([
-      { name: 'foto', maxCount: 1 },
-      { name: 'firma', maxCount: 1 },
-    ]),
+    FileFieldsInterceptor(
+      [
+        { name: 'foto', maxCount: 1 },
+        { name: 'firma', maxCount: 1 },
+      ],
+      // Corta la subida en cuanto un archivo supera el límite (413), en vez
+      // de cargarlo entero en memoria para rechazarlo después.
+      { limits: { fileSize: 10 * 1024 * 1024, files: 2 } },
+    ),
   )
   entregar(
     @UsuarioActual() usuario: Usuario,

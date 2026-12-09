@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/modelos/usuario.dart';
 import '../autenticacion/controlador_autenticacion.dart';
+import '../entregas/borrador_entrega.dart';
 
 /// Pantalla inicial al abrir la app: mientras [ControladorAutenticacion.build]
 /// resuelve la sesion guardada (cache + refresh en segundo plano), se muestra
@@ -21,6 +24,14 @@ class PantallaSplash extends ConsumerStatefulWidget {
 class _PantallaSplashEstado extends ConsumerState<PantallaSplash> {
   bool _errorRed = false;
 
+  Future<void> _irAlInicio(String usuarioId) async {
+    final ruta = await rutaDeInicio(
+      ref.read(almacenBorradorEntregaProveedor),
+      usuarioId,
+    );
+    if (mounted) context.go(ruta);
+  }
+
   void _reintentar() {
     setState(() => _errorRed = false);
     ref.invalidate(controladorAutenticacionProveedor);
@@ -34,7 +45,7 @@ class _PantallaSplashEstado extends ConsumerState<PantallaSplash> {
         data: (usuario) {
           if (!mounted) return;
           if (usuario != null) {
-            context.go('/inicio/recogidas');
+            unawaited(_irAlInicio(usuario.id));
           } else {
             context.go('/login');
           }
