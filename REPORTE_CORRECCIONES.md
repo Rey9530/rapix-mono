@@ -14,14 +14,14 @@ Rama: `feat/correcciones-dic-2026` (sin push, un commit por ítem). Todo se prob
 | C3 – Historial con fechas desordenadas | Bug | ✅ Completado (con una decisión pendiente sobre la anticipación de las recogidas) |
 | C7 – Comprobantes de entrega no se ven en la app del cliente | Bug (solicitado el 8 dic) | ✅ Completado |
 | A1 – Deshabilitar repartidores por zona para la asignación | Bug + mejora (solicitado el 8 dic) | ✅ Completado (requiere volver a guardar la zona tras desplegar) |
-| R3 – Un solo «Total a cobrar» | Mejora | ⏳ Pendiente |
+| R3 – Un solo «Total a cobrar» | Mejora | ⏳ Bloqueado: falta una decisión de negocio (ver «Decisiones pendientes») |
 | C1 – Limitar notificaciones al vendedor | Mejora | ✅ Completado |
 | C2 – Nombre del destinatario en plantillas | Mejora | ✅ Completado |
 | C4 – Múltiples locales | Mejora | ✅ Completado (ver notas de despliegue y puntos impactados) |
 | C5 – Aviso de cuenta bancaria | Mejora | ✅ Completado |
-| R4 – «Voy en camino» / «Ya llegué» | Nueva | ⏳ Diseño pendiente de aprobación |
-| C6 – Escanear viñeta | Nueva | ⏳ Diseño pendiente de aprobación |
-| W1 – Coordinación por WhatsApp Cloud API | Nueva | ⏳ Diseño pendiente de aprobación |
+| R4 – «Voy en camino» / «Ya llegué» | Nueva | ⏳ Diseño presentado en `docs/DISENOS_FASE_4.md`, pendiente de aprobación |
+| C6 – Escanear viñeta | Nueva | ⏳ Diseño presentado en `docs/DISENOS_FASE_4.md`, pendiente de aprobación |
+| W1 – Coordinación por WhatsApp Cloud API | Nueva | ⏳ Diseño, prerrequisitos y plantillas en `docs/DISENOS_FASE_4.md`, pendiente de aprobación |
 
 ---
 
@@ -585,3 +585,42 @@ Evidencia (datos de prueba, fuera de git): `entorno-local/generado/capturas/c4-0
 - La regla «un solo principal por vendedor» la garantiza el servicio dentro de una transacción; no hay restricción única en la base.
 - Un pedido guarda una copia de la dirección del local: editar un local no cambia los pedidos ya creados (intencional, para no mover recogidas en curso).
 - **Decisión pendiente:** ¿se quiere que el mapa de cobertura del admin muestre todos los locales y no solo el principal?
+
+---
+
+## Decisiones pendientes
+
+| Ítem | Decisión |
+|---|---|
+| **R3** | **¿Cuánto cobra el rider al destinatario en un pedido contra entrega?** Hoy hay dos reglas distintas en el sistema. Ejemplo `DEL-2026-00043` (monto $19, envío $3): el backend registra en la caja del rider y deposita al vendedor **$19**; la app del cliente («Total a cobrar») y la app del repartidor muestran **$22**. R3 pide un solo total que coincida con el backend, pero cambiar lo que ve el rider cambia lo que cobra en la calle. Opción A: $19 (regla del backend; se corrigen los textos de las dos apps). Opción B: $22 (regla de las apps; hay que cambiar caja, cierre y depósitos del backend) |
+| R2 | Qué hacer con los pedidos sin coordenadas de destino (ver sección R2) |
+| C3 | Con cuánta anticipación ve el rider una recogida programada (ver sección C3) |
+| A1 | Si la marca «Primario» debe dar prioridad en la asignación automática |
+| C2 | Si se quiere añadir el código de seguimiento al final de los avisos al vendedor |
+| C4 | Si el mapa de cobertura del admin debe mostrar todos los locales |
+| R4, C6, W1 | Aprobación de cada diseño y las preguntas que cierran cada uno en `docs/DISENOS_FASE_4.md` |
+
+---
+
+## Hallazgos fuera de alcance (no corregidos)
+
+Vistos mientras se trabajaba en los ítems. No se tocaron por no estar en el encargo.
+
+**Verificados en el código**
+
+| Hallazgo | Dónde | Gravedad |
+|---|---|---|
+| Un repartidor que llama a `GET /pedidos?zonaId=…` recibe **todos los pedidos de esa zona**, no solo los suyos: el filtro de zona se suma con «o» a la restricción por repartidor | `backend/src/modulos/pedidos/pedidos.servicio.ts:383-396` | **Alta** (expone datos de destinatarios). Arreglo pequeño |
+| `POST /pedidos` acepta la foto sin límite de tamaño en la subida; el tope de 10 MB se comprueba después, con el archivo ya en memoria | `pedidos.controlador.ts:153` | Media |
+| El bot de confirmación llama al proveedor de IA sin pasar por el interruptor de envíos. En el entorno local no sale nada porque la clave está vacía y la guardia de red lo bloquea | `confirmacion-entrega/ia-clasificador.servicio.ts` | Media (se resuelve en W1) |
+| El aviso al vendedor «cliente rechazó» (`PEDIDO_CLIENTE_RECHAZO_VENDEDOR`) nunca se envía: ningún paso de la conversación lo dispara. Es código muerto | `confirmacion-entrega.servicio.ts` | Baja (se resuelve en W1) |
+| La app del cliente no tiene los push de iOS terminados de configurar (sin entitlement ni `GoogleService-Info.plist`) | `app_clientes/ios/` | Informativo (afecta a R4 en iOS) |
+| El mapa de cobertura del admin solo considera el local principal | ver sección C4 | Baja |
+| «Entregados hoy», firma y nombre de quien recibió, filtros de fecha de billetera/cierres/reportes, marca «Primario» | ver secciones C3, C7 y A1 | Baja |
+
+**Observados durante las pruebas, sin investigar a fondo**
+
+- App del repartidor: al iniciar sesión dos veces seguidas aparece a veces un error 401 pasajero.
+- App del cliente: la pantalla de seguimiento público por código falla al interpretar la respuesta del backend.
+- Admin: varias pantallas distintas del detalle de pedido muestran las fechas en formato estadounidense.
+- `docs/NOTIFICACIONES.md`: la columna «Cliente final» de la matriz describe el diseño original, no lo que hace el código.

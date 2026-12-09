@@ -1,0 +1,241 @@
+# Diseños de la Fase 4 (R4, C6, W1)
+
+Propuestas para aprobar **antes de implementar**. Cada una indica opciones, recomendación, costo, riesgos y lo que necesito de ti. Nada de esto está implementado.
+
+País: El Salvador (+503, UTC-6), como en el resto del proyecto.
+
+---
+
+## R4 – «Voy en camino» y «Ya llegué» en la app del repartidor
+
+### Qué hay hoy
+
+- La lista de recogidas ya agrupa por tienda + local y tiene un botón «Avísale que estoy aquí» (`POST /repartidores/yo/aviso-llegada-tienda`).
+- El aviso llega al vendedor como una notificación normal: mismo canal y mismo sonido que todas las demás. La app del cliente tiene un único canal de Android, sin sonidos propios, y no hace nada especial al recibirlo.
+- El único límite contra repeticiones está en la app del repartidor (5 min, en memoria; se pierde al reiniciar). El servidor no limita por parada.
+- El aviso no queda en el historial del paquete.
+- **iOS:** la app del cliente no tiene los push de iOS terminados de configurar (faltan el entitlement de notificaciones y el `GoogleService-Info.plist`). Lo de iOS es análisis; no se puede probar aquí.
+
+### Opciones para que «Ya llegué» suene tipo alarma
+
+| | A. Push de alta prioridad en canal dedicado | B. Alerta a pantalla completa con la app abierta | C. Pantalla tipo llamada entrante |
+|---|---|---|---|
+| Qué es | Canal de Android «Llegada del repartidor» con importancia máxima y un sonido propio largo (≈25 s) que usa el **volumen de alarma**. En iOS, notificación *time-sensitive* con sonido propio (<30 s) | Si el vendedor tiene la app abierta: pantalla completa «El repartidor ya llegó», con sonido y vibración en bucle hasta pulsar «Enterado» | Android: *full-screen intent*. iOS: CallKit |
+| Teléfono bloqueado | Android: enciende la pantalla, aviso emergente y sonido. iOS: aparece y suena | No aplica (la app no está visible); cae en A | Android: pantalla completa **solo si el usuario concede el permiso a mano**; si no, se comporta como A |
+| En silencio / vibración | Android: al usar el volumen de alarma suena en la mayoría de teléfonos, pero **depende del fabricante** (no está garantizado por la documentación oficial; hay que probar en teléfonos reales). iOS: **no suena** con el interruptor de silencio | Suena (la app está en primer plano) | Igual que A |
+| «No molestar» / Concentración | Android: silenciada salvo que el usuario permita la app o las alarmas. iOS: *time-sensitive* la atraviesa si el usuario lo permite | Según lo que permita el usuario | Igual que A; en iOS CallKit falla con «No molestar» |
+| Tiendas | Sin restricciones | Sin restricciones | **Google Play:** desde Android 14 el permiso solo se concede por defecto a apps cuya función principal sea llamadas o alarmas; exige declaración y revisión. Avisar de un repartidor no califica. **Apple:** CallKit exige push VoIP y una llamada real; usarlo para otra cosa es motivo de rechazo y el sistema puede cortar los push |
+| Esfuerzo | Bajo | Bajo | Alto, con riesgo de rechazo |
+
+Lo único que suena en iOS con el teléfono en silencio son las *critical alerts*, que requieren una aprobación de Apple reservada a salud, hogar y seguridad pública: no aplica.
+
+**Recomendación: A + B.** Dan el efecto «alarma» en la gran mayoría de casos sin arriesgar la publicación. **No hacer C.** Para los casos que A no cubre, la app mostrará una vez un consejo: «Para que el aviso de llegada suene siempre, permite Rapix en No molestar», con acceso directo a los ajustes del canal.
+
+### Diseño propuesto
+
+- **App del repartidor:** dos botones por parada (tienda + local).
+  - «Voy en camino» → aviso normal: «{rider} va en camino a tu local «{local}» por {n} paquete(s)».
+  - «Ya llegué» → aviso de alarma: «{rider} ya llegó y te espera afuera».
+  - Reemplazan al botón actual. Cada botón muestra cuánto falta para poder repetirlo.
+- **Backend:** un endpoint `POST /repartidores/yo/aviso-recogida` con `{ pedidoId, tipo: EN_CAMINO | LLEGUE }`; aplica a todos los pedidos por recoger de esa parada. El endpoint actual se conserva como alias de `LLEGUE` para versiones anteriores de la app.
+- **Límite contra spam, en servidor** (por repartidor y parada): «Voy en camino» una vez cada 30 min; «Ya llegué» mínimo 3 min entre avisos y máximo 3 por parada al día. Estos dos avisos no cuentan para la cuota general de 20 notificaciones por hora, para que la alarma nunca se descarte.
+- **Historial:** un evento por cada paquete de la parada («El repartidor va en camino al local» / «El repartidor llegó al local») con hora, repartidor y ubicación. Propongo añadir a `EventoPedido` un campo opcional `tipo` para que el historial lo muestre con su propio título y no como un «ASIGNADO» repetido (migración pequeña, sin tocar datos existentes).
+- **App del cliente:** canal nuevo con el sonido de alarma (archivo propio, libre de derechos) y la pantalla de la opción B.
+- **C1:** estos dos avisos se suman a la lista de notificaciones permitidas al vendedor, porque los pides aquí expresamente; sustituyen al aviso «rider en tienda» actual.
+- Versiones anteriores de la app del cliente recibirán el aviso como notificación normal.
+
+### Costo y riesgos
+
+- Sin costo de servicios (FCM es gratuito). Esfuerzo estimado: 2 días.
+- El comportamiento en silencio y «No molestar» varía por fabricante: solo se puede afirmar tras probar en 2 o 3 teléfonos reales.
+- Si el vendedor cerró la app a la fuerza o el fabricante restringe la batería, puede llegar con retraso. Por eso la alarma se apoya en una notificación que muestra el propio sistema y no en código de la app.
+
+### Lo que necesito de ti
+
+1. Aprobar el nivel de alarma (**A + B**).
+2. Confirmar los límites (30 min / 3 min, máximo 3).
+3. Cómo probar: puedo verificar todo el lado de la app sin enviar ningún push real (disparando la alarma localmente en el emulador). Para una prueba de extremo a extremo con FCM necesito tu autorización y un proyecto Firebase de pruebas; el destino sería únicamente el emulador con la cuenta de prueba.
+
+---
+
+## C6 – «Escanear viñeta» en la app del cliente
+
+### Flujo
+
+1. En «Nuevo pedido» aparece una segunda opción arriba del formulario: **«Escanear viñeta»**.
+2. La primera vez se muestra un tutorial de 3 pasos: ejemplo ilustrado de una viñeta (datos inventados), consejos de luz y encuadre, y cómo se ven los datos autollenados. Queda un enlace «Ver tutorial» siempre visible.
+3. El usuario toma la foto o la elige de la galería (misma compresión que la foto del paquete: 1600 px, calidad 80).
+4. La app la envía al backend; mientras tanto muestra «Leyendo la viñeta…».
+5. El formulario se autollena. Los campos vacíos o con baja confianza quedan **resaltados en ámbar** con «Revisa este dato».
+6. El usuario corrige y crea el pedido con el botón y la confirmación de siempre. **Nada se crea automáticamente.**
+
+### Backend
+
+- `POST /pedidos/escanear-vineta` (rol `VENDEDOR`), una imagen JPEG/PNG/WebP de hasta 8 MB. La foto se procesa en memoria y **no se guarda**.
+- Proveedor: **Claude (Anthropic)** con `@anthropic-ai/sdk`, modelo **Sonnet 5.5** (`claude-sonnet-5-5`), con salida estructurada: por cada campo, valor y confianza (alta / media / baja), más un indicador de «viñeta legible». La clave (`ANTHROPIC_API_KEY`) vive solo en el `.env` del backend.
+- Campos: nombre, teléfono, dirección, link de Maps, monto a cobrar y notas.
+- **Normalización en código, no en la IA:**
+  - Teléfono: se quitan espacios, guiones y el prefijo `+503`; debe quedar en 8 dígitos que empiecen por 2, 6 o 7 (la misma regla del formulario). Si no cumple, el campo queda vacío y resaltado.
+  - Link de Maps: solo se acepta el formato que ya admite el formulario (`maps.app.goo.gl`).
+  - Monto: número mayor que 0 con dos decimales.
+- Límites: 10 escaneos por minuto y 100 por día por vendedor (acota el costo ante un uso anómalo).
+
+### Errores
+
+| Caso | Qué ve el usuario |
+|---|---|
+| Foto borrosa o que no es una viñeta | «No pudimos leer la viñeta. Acércate y busca buena luz.» con «Reintentar» y «Llenar a mano» |
+| Viñeta incompleta | Se llena lo que haya; lo que falta queda resaltado |
+| Sin conexión, tiempo agotado (20 s) o proveedor caído | Mensaje claro; el formulario queda intacto para llenarlo a mano |
+| Límite alcanzado | «Alcanzaste el límite de escaneos; inténtalo más tarde» |
+
+### Costo y tiempo de respuesta (estimados; se miden al implementar)
+
+- Sonnet 5.5 cuesta 2 USD por millón de tokens de entrada y 10 USD por millón de salida. Una foto de 1600 px son unos 2 000–3 000 tokens (tope ≈4 800), más ≈700 de instrucciones y ≈400–800 de salida.
+- **≈ 0,01–0,02 USD por escaneo.** 1 000 escaneos al mes ≈ 10–20 USD.
+- Alternativa: Haiku 5.5 (0,10 / 0,50 USD por millón) ≈ 0,001 USD por escaneo, previsiblemente menos fiable con letra manuscrita. Propongo medir ambos con las mismas viñetas de prueba y decidir con datos.
+- Tiempo de respuesta esperado: 3–8 s.
+
+### Riesgos
+
+- La letra manuscrita difícil producirá errores: por eso la revisión es obligatoria y la confianza se muestra campo por campo.
+- La foto contiene datos personales del destinatario y se envía a la API de Anthropic para procesarse. No se almacena en nuestro servidor.
+- Dependencia de un servicio externo: si falla, la creación manual sigue funcionando igual que hoy.
+
+### Lo que necesito de ti
+
+1. Aprobar el diseño y el modelo (Sonnet 5.5, con la comparación contra Haiku 5.5).
+2. Una **clave de API de Anthropic** para el entorno local.
+3. Permiso para que el backend local llame a `api.anthropic.com` (hoy la guardia de red bloquea todo host externo). Solo viajarían fotos de viñetas **inventadas**; ningún dato de la copia de producción.
+4. Si puedes, 10–15 fotos de viñetas escritas a mano **con datos ficticios**, lo más parecidas posible a las reales. Si no, las preparo yo, pero serán menos representativas.
+
+---
+
+## W1 – Coordinación de entrega por WhatsApp (Cloud API)
+
+### Qué hay hoy
+
+- El módulo `confirmacion-entrega` ya escribe al destinatario cuando el pedido pasa a `RECOGIDO`, guarda la conversación y tiene un cron de tiempos de espera. Pero envía por **Baileys** (WhatsApp Web no oficial), interpreta con OpenAI y su flujo es otro: pregunta si puede recibir «en los próximos minutos», **nunca cambia la fecha de entrega**, no avisa al rider y en varios casos **marca el pedido como fallido por su cuenta**.
+- No existe webhook entrante, ni registro de bajas, ni pantalla en el admin para ver estas conversaciones. La app del repartidor no conoce la fecha programada ni la nota del bot.
+- Una conversación está atada a un solo pedido (no hay «un hilo por destinatario») y un mensaje entrante repetido puede procesarse dos veces.
+
+Se reutilizan las tablas de conversación, el disparador, el cron, la resolución de links de Maps y la validación de cobertura. Se reemplazan el canal (Cloud API), el intérprete (Claude Haiku 5.5) y el flujo. Baileys queda apagado por configuración.
+
+### Prerrequisitos (los preparas tú)
+
+| # | Qué | Notas |
+|---|---|---|
+| 1 | **Portafolio de negocio** de Meta | La verificación del negocio no es obligatoria para empezar, pero sube el límite de 250 a 2 000 destinatarios nuevos por día. Con el volumen actual, 250 alcanza |
+| 2 | **App de Meta** (developers.facebook.com) con el caso de uso WhatsApp, ligada al portafolio | Puedo configurarla con el MCP de Meta una vez que inicies sesión |
+| 3 | **Cuenta de WhatsApp Business (WABA)** con **método de pago** | Sin método de pago Meta deja de entregar al agotar el tramo gratuito |
+| 4 | **Número dedicado** que reciba SMS o llamada | **No puede estar activo en la app de WhatsApp.** Si quieres usar el número actual del negocio hay que borrar antes su cuenta de WhatsApp (se pierde el historial del teléfono). Recomiendo un **número nuevo**: permite volver atrás |
+| 5 | **Nombre visible** aprobado | Se revisa al registrar el número |
+| 6 | **Usuario del sistema** con token permanente | Permisos `whatsapp_business_messaging`, `whatsapp_business_management` y `business_management` |
+| 7 | **App secret** de la app | Para validar la firma de los webhooks |
+| 8 | **URL pública HTTPS** con certificado válido | Producción: `https://<tu-dominio>/api/v1/whatsapp/webhook`. Para pruebas locales, un túnel temporal que exponga solo esa ruta |
+| 9 | **Consentimiento del destinatario** | La política de WhatsApp exige que la persona haya aceptado recibir mensajes del negocio, sin excepción para avisos de entrega. Hay que decidir cómo se obtiene (ver riesgos) |
+| 10 | Para pruebas: el **número de prueba de Meta** y tu número personal registrado como destinatario | El número de prueba solo escribe a una lista corta de destinatarios verificados |
+
+**MCP de Meta Developer Tools.** Se instala con `claude mcp add --transport http meta-devtools https://mcp.facebook.com/devtools` y luego se inicia sesión con `/mcp` (OAuth con **tu** cuenta de desarrollador; ese paso no puedo hacerlo yo). Está en beta y Meta lo habilita gradualmente: si tu cuenta aún no tiene acceso, aparece «this app isn't available». Sirve para crear y configurar la app, los webhooks y consultar documentación. **No envía mensajes ni gestiona plantillas o números**: las plantillas se crean en WhatsApp Manager o por API con el token.
+
+### Plantillas para someter a Meta (categoría *utility*, idioma español)
+
+El primer mensaje lo inicia el negocio y debe ser una plantilla. Uno el saludo y la primera pregunta en un solo mensaje para ahorrar un envío.
+
+**1. `coordinacion_entrega_con_ubicacion`**
+
+> Hola {{nombre}}, tenemos un paquete para ti de parte de {{negocio}}. Te escribimos para coordinar la entrega.
+>
+> ¿Es correcto que este es el lugar de entrega?
+> {{enlace_mapa}}
+>
+> _Responde BAJA si no deseas recibir estos mensajes._
+
+Botones: «Sí, es correcto» · «No, es otro lugar»
+
+**2. `coordinacion_entrega_sin_ubicacion`**
+
+> Hola {{nombre}}, tenemos un paquete para ti de parte de {{negocio}}. Te escribimos para coordinar la entrega.
+>
+> Para llevarlo al lugar exacto, ¿nos compartes la ubicación de entrega?
+>
+> _Responde BAJA si no deseas recibir estos mensajes._
+
+Botones: «Compartir ubicación» · «Hablar con una persona»
+
+**3. `coordinacion_entrega_recordatorio`** (si no responde y la ventana está cerrada)
+
+> Hola {{nombre}}, seguimos pendientes de coordinar la entrega de tu paquete de {{negocio}}. ¿Puedes recibirlo hoy?
+
+Botones: «Sí, puedo» · «No puedo hoy»
+
+El resto de la conversación ocurre dentro de la ventana de 24 horas que abre la respuesta del destinatario, con mensajes libres, botones y la solicitud nativa de ubicación.
+
+### Flujo (máquina de estados)
+
+Disparador: el pedido pasa a `RECOGIDO` (el rider confirma que tiene el paquete), igual que hoy.
+
+```
+SALUDO_ENVIADO ──► ESPERANDO_UBICACION ──► ESPERANDO_DISPONIBILIDAD ──► CONFIRMADA
+      │                    │                        │
+      │                    │                        └─► ESPERANDO_NUEVA_FECHA ─► CONFIRMANDO_FECHA ─► REPROGRAMADA
+      │                    └─► fuera de cobertura / otra zona ─► ESCALADA
+      └─► NO_CONTACTABLE (sin WhatsApp)      en cualquier punto: SIN_RESPUESTA · ESCALADA · BAJA
+```
+
+- **Ubicación.** Con link: «¿es correcto este lugar?». Sin link o si dice que no: se pide la ubicación (acepta la ubicación nativa de WhatsApp o un link de Maps, incluidos los cortos `maps.app.goo.gl`). Se valida contra las zonas de cobertura.
+  - Dentro de la misma zona: se actualizan las coordenadas del pedido.
+  - Fuera de cobertura o en otra zona: se le informa, la conversación pasa a `ESCALADA` y se avisa al equipo. **El bot no marca pedidos como fallidos.**
+- **Disponibilidad.** «¿Puedes recibir el paquete en el transcurso del día de hoy?»
+  - **Sí:** «El rider se comunicará contigo para hacer una entrega exitosa.» Se notifica al vendedor: «{nombre} nos confirmó que puede recibir el paquete.» (es el tercer aviso permitido en C1).
+  - **No:** se pregunta cuándo; se propone la fecha entendida y **se le pide confirmarla** («Entonces lo entregamos el jueves 11 por la tarde, ¿correcto?») antes de guardar. Al confirmar: se actualiza la fecha de entrega, se guarda la franja y las «Notas del cambio», queda en el historial y **se alerta al rider**.
+- **Detalle del paquete (app del repartidor y admin).** Si la fecha cambió: aviso rojo «**NO ENTREGAR HOY** – reprogramado para jueves 11 dic (tarde)» y sección «Notas del cambio» con el resumen. Se muestra aunque el rider no haya visto la notificación.
+
+**Papel de la IA (Claude Haiku 5.5, salida estructurada).** Solo **clasifica** lo que escribe el destinatario (confirma, niega, propone fecha, pide una persona, baja, fuera de contexto), extrae fecha y franja, y redacta el resumen de «Notas del cambio». **Los textos que envía el bot son fijos**, no generados: así no puede decir nada fuera del guion. Las respuestas con botón y las ubicaciones se interpretan sin IA.
+
+### Casos contemplados
+
+| Caso | Tratamiento |
+|---|---|
+| No responde | Recordatorio a los 30 min; a los 60 min queda «sin confirmar». La entrega sigue normal, el rider ve «No se logró confirmar; llama antes de ir» y el admin lo ve en el panel |
+| Número inválido o sin WhatsApp | Meta lo informa por webhook: `NO_CONTACTABLE`, sin reintentos, nota para el rider |
+| Respuesta fuera de contexto | Se repregunta una vez con botones; a la segunda se escala |
+| Pide hablar con una persona | «Un agente te escribirá en breve», el bot deja de responder en ese hilo, alerta al equipo; el admin contesta desde el panel |
+| Varios paquetes para el mismo destinatario el mismo día | **Un solo hilo por teléfono**: un paquete nuevo se suma a la conversación abierta; las respuestas aplican a todos. Si el destinatario los distingue, se escala |
+| No enviar dos veces | Cada envío lleva una clave única por paquete y paso; cada mensaje entrante se procesa una sola vez por su identificador de WhatsApp (Meta reintenta webhooks hasta 7 días) |
+| No recibir más mensajes | Palabra BAJA (y variantes): se registra el teléfono y no se le vuelve a escribir. El admin puede consultar y revertir |
+
+**Registro.** Se guarda la conversación completa y el estado por paquete. En el admin: pantalla nueva «Coordinación de entregas» (lista por estado, con las escaladas arriba) y la conversación dentro del detalle del pedido.
+
+### Costo estimado
+
+- **WhatsApp:** se cobra por mensaje entregado. El Salvador entra en «Resto de Latinoamérica». Plantilla *utility* ≈ **0,011 USD**; *marketing* ≈ 0,074 USD. Estas cifras vienen de terceros: **no pude abrir la tarifa oficial**, hay que confirmarla en la hoja de tarifas de Meta.
+- Desde el 1 de octubre de 2026 Meta también cobra los mensajes dentro de la ventana, pasados los primeros 1 000 al mes por número.
+- Por paquete: 1 plantilla y entre 3 y 6 mensajes dentro de la ventana. Con 1 000 paquetes al mes: **≈ 35–70 USD al mes**. Con el volumen actual de la copia (89 pedidos en total) casi todo cae en el tramo gratuito.
+- **IA:** Haiku 5.5 cuesta 0,10 / 0,50 USD por millón de tokens: ≈ 0,001–0,002 USD por conversación.
+
+### Riesgos
+
+- **Consentimiento.** Hoy el teléfono lo da el vendedor, no el destinatario. Propuesta mínima: el vendedor declara en la app que su cliente aceptó ser contactado por WhatsApp para la entrega, y cada mensaje ofrece la baja. Conviene que lo valides como decisión de negocio.
+- **Reclasificación de plantillas.** Si Meta considera una plantilla promocional o genérica la pasa a *marketing* (unas 6 veces más cara). Por eso los textos son concretos y sin promoción.
+- **Reputación del número.** Si muchos destinatarios bloquean o reportan, Meta baja la calidad y puede limitar los envíos.
+- **Errores al entender la fecha.** Se mitiga pidiendo confirmación explícita antes de reprogramar.
+- **Logística del paquete reprogramado.** El rider ya tiene el paquete en su poder cuando se reprograma: hay que definir dónde queda hasta la nueva fecha.
+- **Precios cambiantes.** Meta ha cambiado el modelo dos veces en 18 meses.
+
+### Pruebas
+
+- **Con la copia de producción:** siempre `dry-run`. Toda la máquina de estados se prueba con webhooks simulados (firmados con un secreto de prueba) y el emisor en modo registro: cero tráfico hacia Meta.
+- **Envíos reales:** solo en una base local **aparte, sin datos de producción**, con un pedido ficticio cuyo teléfono sea tu número personal, el número de prueba de Meta y una lista blanca de destinatarios en el backend como barrera adicional.
+
+Esfuerzo estimado: 7–9 días.
+
+### Lo que necesito de ti
+
+1. Aprobar el flujo y las tres plantillas (o corregir los textos) para que las sometas a Meta.
+2. Tiempos de espera: recordatorio a los 30 min y cierre a los 60 min.
+3. ¿Los paquetes reprogramados salen automáticamente de la ruta del día del rider? (recomiendo que sí, quedando en una sección «Reprogramados»).
+4. Reglas para reprogramar: propongo hasta 7 días, de lunes a sábado, franjas mañana / tarde.
+5. Número nuevo o el actual del negocio.
+6. Cómo se obtiene el consentimiento del destinatario.
+7. Cuando estén listos: identificador del número, token, app secret, y tu número personal para las pruebas. Además de iniciar sesión en el MCP de Meta.
