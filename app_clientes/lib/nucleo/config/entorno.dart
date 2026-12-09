@@ -14,6 +14,13 @@ class Entorno {
     defaultValue: '',
   );
 
+  /// Client ID web de Google (OAuth) para el inicio de sesion con Google.
+  /// Vacio = el inicio de sesion con Google queda sin serverClientId.
+  static const String googleClientIdWeb = String.fromEnvironment(
+    'GOOGLE_CLIENT_ID_WEB',
+    defaultValue: '',
+  );
+
   /// Centro inicial del mapa (San Salvador) cuando no hay GPS disponible.
   static const double latitudInicial = 13.6929;
   static const double longitudInicial = -89.2182;
