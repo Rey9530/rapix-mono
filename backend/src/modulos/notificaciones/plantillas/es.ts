@@ -27,7 +27,8 @@ export const PLANTILLAS_ES = {
   },
   PEDIDO_RIDER_EN_TIENDA_VENDEDOR: {
     titulo: 'Tu rider está en el local',
-    cuerpo: 'El rider {{1}} ya está en el local por los paquetes.',
+    // {{2}}: «el local», o «tu local "Nombre"» si el vendedor tiene varios.
+    cuerpo: 'El rider {{1}} ya está en {{2}} por los paquetes.',
   },
   PEDIDO_ASIGNADO_REPARTIDOR: {
     titulo: 'Nuevo pedido para recoger',

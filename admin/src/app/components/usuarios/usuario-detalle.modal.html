@@ -144,6 +144,26 @@
             </dl>
           </div>
         </div>
+
+        <!-- Locales (sucursales) del vendedor -->
+        @if (v.locales && v.locales.length > 0) {
+          <div class="card mb-3">
+            <div class="card-header fw-semibold">Locales</div>
+            <div class="card-body">
+              @for (l of v.locales; track l.id; let ultimo = $last) {
+                <div [class.mb-3]="!ultimo">
+                  <div class="d-flex flex-wrap align-items-center gap-1">
+                    <span class="fw-bold">{{ l.nombre }}</span>
+                    @if (l.esPrincipal) {
+                      <span class="badge bg-primary">Principal</span>
+                    }
+                  </div>
+                  <div class="text-muted">{{ l.direccion }}</div>
+                </div>
+              }
+            </div>
+          </div>
+        }
       } @else {
         <div class="alert alert-warning">
           El usuario tiene rol VENDEDOR pero no tiene perfil de vendedor cargado.

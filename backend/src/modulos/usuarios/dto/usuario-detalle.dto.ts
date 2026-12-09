@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import type {
+  Local,
   PerfilAdmin,
   PerfilRepartidor,
   PerfilVendedor,
@@ -20,6 +21,37 @@ export class PerfilAdminDto {
     const dto = new PerfilAdminDto();
     dto.id = p.id;
     dto.permisos = p.permisos;
+    return dto;
+  }
+}
+
+export class LocalVendedorDto {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty()
+  nombre!: string;
+
+  @ApiProperty()
+  direccion!: string;
+
+  @ApiProperty()
+  latitud!: number;
+
+  @ApiProperty()
+  longitud!: number;
+
+  @ApiProperty()
+  esPrincipal!: boolean;
+
+  static desde(l: Local): LocalVendedorDto {
+    const dto = new LocalVendedorDto();
+    dto.id = l.id;
+    dto.nombre = l.nombre;
+    dto.direccion = l.direccion;
+    dto.latitud = l.latitud;
+    dto.longitud = l.longitud;
+    dto.esPrincipal = l.esPrincipal;
     return dto;
   }
 }
@@ -58,7 +90,14 @@ export class PerfilVendedorDto {
   @ApiProperty({ type: Date })
   actualizadoEn!: Date;
 
-  static desde(p: PerfilVendedor): PerfilVendedorDto {
+  @ApiProperty({
+    type: [LocalVendedorDto],
+    description:
+      'Locales activos del vendedor, el principal primero. Vacío si no se cargaron.',
+  })
+  locales!: LocalVendedorDto[];
+
+  static desde(p: PerfilVendedor & { locales?: Local[] }): PerfilVendedorDto {
     const dto = new PerfilVendedorDto();
     dto.id = p.id;
     dto.nombreNegocio = p.nombreNegocio;
@@ -71,6 +110,7 @@ export class PerfilVendedorDto {
     dto.limiteCredito = p.limiteCredito.toString();
     dto.creadoEn = p.creadoEn;
     dto.actualizadoEn = p.actualizadoEn;
+    dto.locales = (p.locales ?? []).map((l) => LocalVendedorDto.desde(l));
     return dto;
   }
 }
@@ -172,7 +212,7 @@ export class PerfilRepartidorDto {
 
 export type UsuarioConPerfiles = Usuario & {
   perfilAdmin: PerfilAdmin | null;
-  perfilVendedor: PerfilVendedor | null;
+  perfilVendedor: (PerfilVendedor & { locales?: Local[] }) | null;
   perfilRepartidor:
     | (PerfilRepartidor & { zonas: (ZonaRepartidor & { zona: Zona })[] })
     | null;

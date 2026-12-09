@@ -183,8 +183,31 @@ model PerfilVendedor {
   usuario   Usuario           @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
   pedidos   Pedido[]
   paquetes  PaqueteRecargado[]
+  locales   Local[]
 
   @@map("perfiles_vendedor")
+}
+
+// Local (sucursal) de un vendedor: punto donde el repartidor recoge.
+// Siempre hay exactamente un principal por vendedor (regla del servicio);
+// direccion/latitud/longitud de PerfilVendedor es una copia del principal.
+model Local {
+  id            String   @id @default(uuid())
+  vendedorId    String
+  nombre        String
+  direccion     String
+  latitud       Float
+  longitud      Float
+  esPrincipal   Boolean  @default(false)
+  activo        Boolean  @default(true)   // borrado lógico
+  creadoEn      DateTime @default(now())
+  actualizadoEn DateTime @updatedAt
+
+  vendedor PerfilVendedor @relation(fields: [vendedorId], references: [id], onDelete: Cascade)
+  pedidos  Pedido[]
+
+  @@index([vendedorId, activo])
+  @@map("locales")
 }
 
 model PerfilRepartidor {
@@ -294,7 +317,8 @@ model Pedido {
   telefonoCliente     String
   emailCliente        String?
 
-  // Origen (recolección)
+  // Origen (recolección): copia del local al crear el pedido
+  localId             String?      // null en pedidos anteriores a los locales
   direccionOrigen     String
   latitudOrigen       Float
   longitudOrigen      Float
@@ -525,6 +549,7 @@ model RegistroAuditoria {
 ```
 Usuario 1─┬─1 PerfilAdmin
           ├─1 PerfilVendedor   ─┬─N Pedido
+          │                     ├─N Local ─N Pedido (origen)
           │                     └─N PaqueteRecargado
           └─1 PerfilRepartidor ─┬─N ZonaRepartidor ── N Zona
                                 ├─N Pedido (recogida)
@@ -545,6 +570,8 @@ Zona ─N PuntoIntercambio (opcional)
 | `pedidos` | `(estado)` | Listados filtrados por estado |
 | `pedidos` | `(vendedorId, creadoEn)` | Historial por vendedor |
 | `pedidos` | `(repartidorRecogidaId)`, `(repartidorEntregaId)` | Pedidos del repartidor |
+| `pedidos` | `(localId)` | Pedidos por local (agrupar recogidas, bloquear borrado) |
+| `locales` | `(vendedorId, activo)` | Locales activos de un vendedor |
 | `eventos_pedido` | `(pedidoId, creadoEn)` | Timeline del pedido |
 | `zonas` | `polygon` (GIST) | Resolución `ST_Contains` por punto |
 | `cierres_financieros` | `(repartidorId, fechaCierre)` UNIQUE | 1 cierre por día por repartidor |

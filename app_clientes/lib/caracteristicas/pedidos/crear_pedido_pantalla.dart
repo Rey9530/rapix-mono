@@ -9,12 +9,14 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
+import '../../datos/modelos/local.dart';
 import '../../datos/modelos/usuario.dart';
 import '../../datos/repositorios/pedidos_repositorio.dart';
 import '../../nucleo/tema/tokens_rapix.dart';
 import '../../nucleo/util/fechas.dart';
 import '../autenticacion/autenticacion_controlador.dart';
 import 'pedidos_listado_controlador.dart';
+import 'selector_local_pedido.dart';
 
 final _regexUrlMapsCorta = RegExp(
   r'^https://maps\.app\.goo\.gl/[A-Za-z0-9_-]+/?(\?.*)?$',
@@ -53,6 +55,7 @@ class CrearPedidoPantalla extends ConsumerStatefulWidget {
 
 class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
   final _formulario = GlobalKey<FormState>();
+  final _desplazamiento = ScrollController();
   final _nombreCliente = TextEditingController();
   final _telefonoCliente = TextEditingController();
   final _direccionDestino = TextEditingController();
@@ -62,6 +65,10 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
   final _notasDestino = TextEditingController();
 
   String _metodoPago = 'CONTRA_ENTREGA';
+
+  /// Local elegido cuando el vendedor tiene varios (elección obligatoria).
+  String? _localId;
+  bool _faltaLocal = false;
   XFile? _foto;
   bool _enviando = false;
   final _selectorImagen = ImagePicker();
@@ -70,6 +77,7 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
 
   @override
   void dispose() {
+    _desplazamiento.dispose();
     _nombreCliente.dispose();
     _telefonoCliente.dispose();
     _direccionDestino.dispose();
@@ -227,6 +235,25 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
       return;
     }
 
+    // Con varios locales la elección es obligatoria; con uno se usa ese.
+    final localId = resolverLocalDelPedido(ctx.locales, _localId);
+    if (requiereElegirLocal(ctx.locales) && localId == null) {
+      setState(() => _faltaLocal = true);
+      _mostrarSnack('Elige de qué local sale este pedido.');
+      // El selector está al inicio del formulario: se lleva al usuario a él.
+      if (_desplazamiento.hasClients) {
+        _desplazamiento.animateTo(
+          0,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        );
+      }
+      return;
+    }
+    final nombreLocal = requiereElegirLocal(ctx.locales)
+        ? ctx.locales.firstWhere((l) => l.id == localId).nombre
+        : null;
+
     final previewAsync = ref.read(previewCostoEnvioProvider);
     final montoEntrega = _metodoPago == 'CONTRA_ENTREGA'
         ? double.tryParse(_montoContraEntrega.text)
@@ -237,6 +264,7 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
       metodoPago: _metodoPago,
       monto: montoEntrega ?? 0,
       previewAsync: previewAsync,
+      nombreLocal: nombreLocal,
     );
     if (!confirmado) return;
     if (!mounted) return;
@@ -249,6 +277,7 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
         CrearPedidoEntrada(
           nombreCliente: _nombreCliente.text.trim(),
           telefonoCliente: _telefonoCliente.text.trim(),
+          localId: localId,
           direccionOrigen: ctx.direccion ?? 'Tienda',
           latitudOrigen: ctx.latitud!,
           longitudOrigen: ctx.longitud!,
@@ -327,9 +356,11 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
     required String metodoPago,
     required double monto,
     required AsyncValue<PreviewCostoEnvio> previewAsync,
+    String? nombreLocal,
   }) async {
     final fechaFmt = DateFormat('EEEE d MMM y', 'es').format(_fechaEntrega);
     final filas = <_FilaResumen>[
+      if (nombreLocal != null) _FilaResumen('Sale de', nombreLocal),
       _FilaResumen('Cliente', _nombreCliente.text.trim()),
       _FilaResumen('Dirección', direccion.isEmpty ? '—' : direccion),
       _FilaResumen('Fecha de entrega', fechaFmt),
@@ -425,7 +456,8 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
     // preview de costo de envio (que se observa en _BarraInferiorCrear).
     // Ambos providers son autoDispose; watch desde aqui los mantiene
     // vivos durante la vida de la pantalla.
-    ref.watch(contextoVendedorProvider);
+    final locales =
+        ref.watch(contextoVendedorProvider).value?.locales ?? const <Local>[];
     // Sincronizar la cache local cuando llega un contexto valido.
     ref.listen<AsyncValue<ContextoVendedor>>(contextoVendedorProvider, (
       _,
@@ -448,10 +480,20 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
         child: Form(
           key: _formulario,
           child: SingleChildScrollView(
+            controller: _desplazamiento,
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                SelectorLocalPedido(
+                  locales: locales,
+                  seleccionado: resolverLocalDelPedido(locales, _localId),
+                  mostrarError: _faltaLocal,
+                  alCambiar: (id) => setState(() {
+                    _localId = id;
+                    _faltaLocal = false;
+                  }),
+                ),
                 _SeccionNumerada(
                   numero: '1',
                   titulo: 'CLIENTE',

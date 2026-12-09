@@ -32,6 +32,7 @@ import { CodigoSeguimientoServicio } from './codigo-seguimiento.servicio.js';
 import { GoogleMapsServicio } from './google-maps.servicio.js';
 import { ActualizarPedidoDto } from './dto/actualizar-pedido.dto.js';
 import { CancelarPedidoDto } from './dto/cancelar-pedido.dto.js';
+import { LocalesServicio } from '../locales/locales.servicio.js';
 import { ContextoVendedorDto } from './dto/contexto-vendedor.dto.js';
 import { CrearPedidoDto } from './dto/crear-pedido.dto.js';
 import { FiltrosPedidoDto } from './dto/filtros-pedido.dto.js';
@@ -66,6 +67,7 @@ export class PedidosServicio {
     private readonly googleMaps: GoogleMapsServicio,
     private readonly billetera: BilleteraServicio,
     private readonly asignacion: AsignacionServicio,
+    private readonly locales: LocalesServicio,
   ) {}
 
   // ──────────────────────────────────────────────────
@@ -102,14 +104,6 @@ export class PedidosServicio {
   ): Promise<ContextoVendedorDto> {
     const perfil = await this.prisma.perfilVendedor.findUnique({
       where: { usuarioId: usuario.id },
-      select: {
-        id: true,
-        nombreNegocio: true,
-        direccion: true,
-        latitud: true,
-        longitud: true,
-        urlLogo: true,
-      },
     });
     if (!perfil) {
       return {
@@ -120,8 +114,12 @@ export class PedidosServicio {
         latitud: null,
         longitud: null,
         urlLogo: null,
+        locales: [],
       };
     }
+    // `direccion/latitud/longitud` siguen siendo las del local principal
+    // (compatibilidad); la lista completa va en `locales`.
+    const locales = await this.locales.listarDePerfil(perfil);
     return {
       tieneUbicacion: true,
       vendedorId: perfil.id,
@@ -130,6 +128,7 @@ export class PedidosServicio {
       latitud: perfil.latitud,
       longitud: perfil.longitud,
       urlLogo: perfil.urlLogo,
+      locales,
     };
   }
 
@@ -151,15 +150,22 @@ export class PedidosServicio {
       );
     }
 
+    // El origen es siempre un local del vendedor: no se confía en la
+    // dirección ni en las coordenadas que envíe el cliente.
+    const local = await this.locales.resolverLocalDePedido(
+      perfilVendedor,
+      dto.localId,
+    );
+
     // 3.4 — resolución automática de zonas
     const zonaOrigen = await this.geo.resolverZona(
-      dto.latitudOrigen,
-      dto.longitudOrigen,
+      local.latitud,
+      local.longitud,
     );
     if (!zonaOrigen) {
       throw new BadRequestException({
         codigo: 'PEDIDO_ZONA_INVALIDA_ORIGEN',
-        mensaje: 'El origen no está dentro de ninguna zona activa',
+        mensaje: `El local «${local.nombre}» no está dentro de ninguna zona activa`,
       });
     }
 
@@ -247,9 +253,10 @@ export class PedidosServicio {
           nombreCliente: dto.nombreCliente,
           telefonoCliente: `+503${dto.telefonoCliente}`,
           emailCliente: dto.emailCliente ?? null,
-          direccionOrigen: dto.direccionOrigen,
-          latitudOrigen: dto.latitudOrigen,
-          longitudOrigen: dto.longitudOrigen,
+          localId: local.id,
+          direccionOrigen: local.direccion,
+          latitudOrigen: local.latitud,
+          longitudOrigen: local.longitud,
           zonaOrigenId: zonaOrigen.id,
           notasOrigen: dto.notasOrigen ?? null,
           direccionDestino: dto.direccionDestino,
@@ -440,6 +447,7 @@ export class PedidosServicio {
         // que admin y apps muestren siempre la misma secuencia.
         eventos: { orderBy: [{ creadoEn: 'asc' }, { id: 'asc' }] },
         comprobantes: true,
+        local: { select: { id: true, nombre: true } },
         zonaOrigen: { select: { id: true, codigo: true, nombre: true } },
         zonaDestino: { select: { id: true, codigo: true, nombre: true } },
         repartidorRecogida: {

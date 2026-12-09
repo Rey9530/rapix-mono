@@ -30,6 +30,15 @@ export interface PerfilAdmin {
   permisos: string[];
 }
 
+export interface LocalVendedor {
+  id: string;
+  nombre: string;
+  direccion: string;
+  latitud: number;
+  longitud: number;
+  esPrincipal: boolean;
+}
+
 export interface PerfilVendedor {
   id: string;
   nombreNegocio: string;
@@ -40,6 +49,9 @@ export interface PerfilVendedor {
   urlLogo?: string | null;
   saldoRecargado: number;
   limiteCredito: string;
+  // Locales activos del vendedor, el principal primero. Puede no venir en
+  // respuestas antiguas.
+  locales?: LocalVendedor[] | null;
   creadoEn: string;
   actualizadoEn: string;
 }

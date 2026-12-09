@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../../data/modelos/pedido.dart';
+import '../recogidas/agrupacion_recogidas.dart';
 import '../recogidas/widgets/algoritmo_ruta.dart';
 
 typedef Coordenada = ({double latitud, double longitud});
@@ -35,6 +36,11 @@ class ParadaRuta {
   String? get nombre => tipo == TipoParada.recogida
       ? pedidos.first.nombreVendedor
       : pedidos.first.nombreCliente;
+
+  /// Nombre del local donde se recoge; `null` en entregas y en pedidos
+  /// antiguos sin local.
+  String? get nombreLocal =>
+      tipo == TipoParada.recogida ? pedidos.first.nombreLocal : null;
 }
 
 /// La ruta calculada: paradas en orden de visita y trazado para el mapa.
@@ -83,6 +89,25 @@ class RutaDelDia {
     return null;
   }
 
+  /// «Local: …» de una parada de recogida, o `null` si el nombre del local no
+  /// aporta nada (misma regla que las cabeceras de las listas: se muestra si
+  /// no es el local por defecto o si la tienda tiene varias paradas).
+  String? etiquetaLocalDe(ParadaRuta parada) {
+    if (parada.tipo != TipoParada.recogida) return null;
+    final vendedorId = parada.pedidos.first.vendedorId;
+    final paradasDeLaTienda = vendedorId == null
+        ? 1
+        : paradas
+            .where((p) =>
+                p.tipo == TipoParada.recogida &&
+                p.pedidos.first.vendedorId == vendedorId)
+            .length;
+    return etiquetaDeLocal(
+      parada.nombreLocal,
+      tiendaConVariasParadas: paradasDeLaTienda > 1,
+    );
+  }
+
   /// Los pedidos en el orden de la ruta; los que no tienen ubicación van al
   /// final, en el orden en que llegaron.
   List<Pedido> ordenar(List<Pedido> pedidos) {
@@ -120,7 +145,9 @@ class RutaDelDia {
 }
 
 /// Convierte los pedidos pendientes en paradas. Las recogidas se agrupan por
-/// tienda (vendedor y punto de origen); cada entrega es su propia parada. El
+/// tienda + local (vendedor y local; en pedidos antiguos sin local, vendedor
+/// y punto de origen): dos locales del mismo vendedor son dos paradas y dos
+/// pedidos del mismo local, una. Cada entrega es su propia parada. El
 /// resultado va ordenado por clave para que el mismo conjunto de pedidos
 /// produzca siempre la misma consulta.
 ({List<ParadaRuta> paradas, List<Pedido> sinUbicacion}) construirParadas({
@@ -137,8 +164,11 @@ class RutaDelDia {
     }
     final latitud = pedido.latitudOrigen!;
     final longitud = pedido.longitudOrigen!;
-    final clave = 'R:${pedido.vendedorId ?? 'sin-vendedor'}:'
-        '${latitud.toStringAsFixed(5)},${longitud.toStringAsFixed(5)}';
+    // Misma clave que las cabeceras de las listas. Sin vendedor no hay tienda
+    // que identificar: cada punto de origen es una parada.
+    final clave = pedido.vendedorId == null
+        ? 'R:sin-vendedor:${puntoOrigenRedondeado(pedido)}'
+        : 'R:${claveTiendaLocal(pedido)}';
     final existente = porClave[clave];
     if (existente == null) {
       porClave[clave] = ParadaRuta(

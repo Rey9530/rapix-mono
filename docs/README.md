@@ -98,6 +98,7 @@ Este glosario es la **fuente de verdad** para traducciones del dominio. Cualquie
 | User | Usuario |
 | AdminProfile | PerfilAdmin |
 | SellerProfile | PerfilVendedor |
+| Store / Branch (sucursal del vendedor) | Local |
 | RiderProfile | PerfilRepartidor |
 | RefreshToken | TokenRefresco |
 | Zone | Zona |

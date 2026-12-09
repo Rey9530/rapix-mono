@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { LocalDto } from '../../locales/dto/local.dto.js';
 
 export class ContextoVendedorDto {
   @ApiProperty({
@@ -24,4 +25,11 @@ export class ContextoVendedorDto {
 
   @ApiProperty({ nullable: true, type: String })
   urlLogo!: string | null;
+
+  @ApiProperty({
+    type: [LocalDto],
+    description:
+      'Locales activos del vendedor, el principal primero. Con más de uno, `localId` es obligatorio al crear un pedido.',
+  })
+  locales!: LocalDto[];
 }

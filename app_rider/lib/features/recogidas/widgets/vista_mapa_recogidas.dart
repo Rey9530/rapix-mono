@@ -197,6 +197,9 @@ class _VistaMapaRecogidasEstado extends ConsumerState<VistaMapaRecogidas>
               indiceActual: _indiceActual,
               totalParadas: _paradas.length,
               paradaActual: _paradaActual,
+              etiquetaLocal: _paradaRutaActual == null
+                  ? null
+                  : _ruta.etiquetaLocalDe(_paradaRutaActual!),
               onIniciar: _iniciarRuta,
               onDetener: _detenerRuta,
               onSaltar: _saltarParadaActual,
@@ -751,6 +754,9 @@ class _PanelInferior extends StatelessWidget {
   final int indiceActual;
   final int totalParadas;
   final List<Pedido>? paradaActual;
+
+  /// «Local: …» de la parada actual, si el nombre del local aporta algo.
+  final String? etiquetaLocal;
   final Future<void> Function() onIniciar;
   final Future<void> Function() onDetener;
   final Future<void> Function() onSaltar;
@@ -763,6 +769,7 @@ class _PanelInferior extends StatelessWidget {
     required this.indiceActual,
     required this.totalParadas,
     required this.paradaActual,
+    required this.etiquetaLocal,
     required this.onIniciar,
     required this.onDetener,
     required this.onSaltar,
@@ -831,6 +838,12 @@ class _PanelInferior extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
+                            if (etiquetaLocal != null)
+                              Text(
+                                etiquetaLocal!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             Text(
                               procesando
                                   ? 'Recogiendo…'

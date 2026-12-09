@@ -22,6 +22,8 @@ export interface Pedido {
   id: string;
   codigoSeguimiento: string;
   vendedorId: string;
+  // Local (sucursal) del vendedor desde el que sale el pedido.
+  localId?: string | null;
   estado: EstadoPedido;
   nombreCliente: string;
   telefonoCliente: string;
@@ -82,6 +84,7 @@ export interface ComprobanteEntrega {
 export interface PedidoDetalle extends Pedido {
   eventos: EventoPedido[];
   comprobantes: ComprobanteEntrega[];
+  local?: { id: string; nombre: string } | null;
   zonaOrigen?: { id: string; codigo: string; nombre: string } | null;
   zonaDestino?: { id: string; codigo: string; nombre: string } | null;
   repartidorRecogida?: {

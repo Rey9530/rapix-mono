@@ -251,8 +251,15 @@ export class RepartidoresServicio {
           estado: 'ASIGNADO',
           programadoPara: { lte: fin },
         },
-        include: { vendedor: { select: { id: true, nombreNegocio: true } } },
-        orderBy: [{ vendedorId: 'asc' }, { creadoEn: 'asc' }],
+        include: {
+          vendedor: { select: { id: true, nombreNegocio: true } },
+          local: { select: { id: true, nombre: true } },
+        },
+        orderBy: [
+          { vendedorId: 'asc' },
+          { localId: 'asc' },
+          { creadoEn: 'asc' },
+        ],
       });
     }
     if (tipo === 'entregas-pendientes') {
@@ -267,7 +274,10 @@ export class RepartidoresServicio {
           repartidorRecogidaId: perfil.id,
           estado: { in: ['RECOGIDO', 'EN_TRANSITO', 'EN_PUNTO_INTERCAMBIO'] },
         },
-        include: { vendedor: { select: { id: true, nombreNegocio: true } } },
+        include: {
+          vendedor: { select: { id: true, nombreNegocio: true } },
+          local: { select: { id: true, nombre: true } },
+        },
         orderBy: [{ vendedorId: 'asc' }, { recogidoEn: 'asc' }],
       });
     }
@@ -326,7 +336,14 @@ export class RepartidoresServicio {
           codigoSeguimiento: true,
           estado: true,
           repartidorRecogidaId: true,
-          vendedor: { select: { id: true, usuario: { select: { id: true } } } },
+          local: { select: { id: true, nombre: true } },
+          vendedor: {
+            select: {
+              id: true,
+              usuario: { select: { id: true } },
+              _count: { select: { locales: { where: { activo: true } } } },
+            },
+          },
         },
       }),
       this.prisma.perfilRepartidor.findUnique({
@@ -351,7 +368,12 @@ export class RepartidoresServicio {
 
     const nombreRider = perfilConUsuario?.usuario.nombreCompleto ?? 'repartidor';
     const clave: ClavePlantilla = 'PEDIDO_RIDER_EN_TIENDA_VENDEDOR';
-    const { titulo, cuerpo } = renderizarPlantilla(clave, [nombreRider]);
+    // Con varios locales el vendedor necesita saber a cuál llegó el rider.
+    const lugar =
+      pedido.local && pedido.vendedor._count.locales > 1
+        ? `tu local «${pedido.local.nombre}»`
+        : 'el local';
+    const { titulo, cuerpo } = renderizarPlantilla(clave, [nombreRider, lugar]);
     const notificacion = await this.notif.enviar({
       usuarioId: pedido.vendedor.usuario.id,
       canal: 'PUSH',
@@ -364,6 +386,9 @@ export class RepartidoresServicio {
         tipo: 'RIDER_EN_TIENDA',
         repartidorId: perfil.id,
         repartidorNombre: nombreRider,
+        ...(pedido.local
+          ? { localId: pedido.local.id, nombreLocal: pedido.local.nombre }
+          : {}),
         ...(dto.latitud != null ? { latitud: dto.latitud } : {}),
         ...(dto.longitud != null ? { longitud: dto.longitud } : {}),
         ...(dto.notas ? { notas: dto.notas } : {}),

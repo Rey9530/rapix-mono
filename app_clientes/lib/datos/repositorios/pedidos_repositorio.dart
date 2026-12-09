@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../nucleo/red/dio_cliente.dart';
 import '../../nucleo/util/fechas.dart';
+import '../modelos/local.dart';
 import '../modelos/pedido.dart';
 
 class CrearPedidoEntrada {
@@ -16,6 +17,7 @@ class CrearPedidoEntrada {
     required this.direccionDestino,
     required this.metodoPago,
     required this.programadoPara,
+    this.localId,
     this.urlMapasDestino,
     this.latitudDestino,
     this.longitudDestino,
@@ -28,6 +30,12 @@ class CrearPedidoEntrada {
 
   final String nombreCliente;
   final String telefonoCliente;
+
+  /// Local del que sale el pedido. Obligatorio si el vendedor tiene varios.
+  final String? localId;
+
+  // El backend toma el origen del local; estos tres campos se siguen
+  // enviando solo por compatibilidad con versiones anteriores del backend.
   final String direccionOrigen;
   final double latitudOrigen;
   final double longitudOrigen;
@@ -46,6 +54,7 @@ class CrearPedidoEntrada {
   Map<String, dynamic> aCamposMultipart() => {
         'nombreCliente': nombreCliente,
         'telefonoCliente': telefonoCliente,
+        if (localId != null) 'localId': localId,
         'direccionOrigen': direccionOrigen,
         'latitudOrigen': latitudOrigen.toString(),
         'longitudOrigen': longitudOrigen.toString(),
@@ -97,6 +106,7 @@ class ContextoVendedor {
     this.latitud,
     this.longitud,
     this.urlLogo,
+    this.locales = const [],
   });
 
   final bool tieneUbicacion;
@@ -107,6 +117,9 @@ class ContextoVendedor {
   final double? longitud;
   final String? urlLogo;
 
+  /// Locales activos del vendedor, el principal primero.
+  final List<Local> locales;
+
   factory ContextoVendedor.desdeJson(Map<String, dynamic> json) {
     return ContextoVendedor(
       tieneUbicacion: json['tieneUbicacion'] as bool,
@@ -116,6 +129,7 @@ class ContextoVendedor {
       latitud: (json['latitud'] as num?)?.toDouble(),
       longitud: (json['longitud'] as num?)?.toDouble(),
       urlLogo: json['urlLogo'] as String?,
+      locales: Local.listaDesdeJson(json['locales']),
     );
   }
 }

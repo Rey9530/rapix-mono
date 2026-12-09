@@ -26,6 +26,8 @@ import '../../caracteristicas/pedidos/pedido_detalle_pantalla.dart';
 import '../../caracteristicas/pedidos/pedidos_listado_pantalla.dart';
 import '../../caracteristicas/perfil/cuentas_bancarias/formulario_cuenta_bancaria_pantalla.dart';
 import '../../caracteristicas/perfil/cuentas_bancarias/lista_cuentas_bancarias_pantalla.dart';
+import '../../caracteristicas/perfil/locales/formulario_local_pantalla.dart';
+import '../../caracteristicas/perfil/locales/lista_locales_pantalla.dart';
 import '../../caracteristicas/perfil/editar_negocio_pantalla.dart';
 import '../../caracteristicas/perfil/perfil_pantalla.dart';
 import '../../caracteristicas/seguimiento/seguimiento_pantalla.dart';
@@ -244,6 +246,22 @@ final enrutadorAppProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'editar-negocio',
                     builder: (_, _) => const EditarNegocioPantalla(),
+                  ),
+                  GoRoute(
+                    path: 'locales',
+                    builder: (_, _) => const ListaLocalesPantalla(),
+                    routes: [
+                      GoRoute(
+                        path: 'nuevo',
+                        builder: (_, _) => const FormularioLocalPantalla(),
+                      ),
+                      GoRoute(
+                        path: ':id/editar',
+                        builder: (_, state) => FormularioLocalPantalla(
+                          localId: state.pathParameters['id'],
+                        ),
+                      ),
+                    ],
                   ),
                   GoRoute(
                     path: 'cuentas-bancarias',

@@ -20,6 +20,7 @@ import { BilleteraModulo } from './modulos/billetera/billetera.modulo.js';
 import { PedidosModulo } from './modulos/pedidos/pedidos.modulo.js';
 import { VendedoresModulo } from './modulos/vendedores/vendedores.modulo.js';
 import { CuentasBancariasModulo } from './modulos/cuentas-bancarias/cuentas-bancarias.modulo.js';
+import { LocalesModulo } from './modulos/locales/locales.modulo.js';
 import { PaquetesRecargadosModulo } from './modulos/paquetes-recargados/paquetes-recargados.modulo.js';
 import { ReglasTarifaModulo } from './modulos/reglas-tarifa/reglas-tarifa.modulo.js';
 import { ReportesModulo } from './modulos/reportes/reportes.modulo.js';
@@ -57,6 +58,7 @@ import { ConfiguracionModulo } from './modulos/configuracion/configuracion.modul
     UsuariosModulo,
     ZonasModulo,
     CuentasBancariasModulo,
+    LocalesModulo,
     PaquetesRecargadosModulo,
     ReglasTarifaModulo,
     PedidosModulo,

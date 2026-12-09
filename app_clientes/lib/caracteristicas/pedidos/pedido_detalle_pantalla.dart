@@ -626,7 +626,9 @@ class _TarjetaDatos extends ConsumerWidget {
             ),
           _FilaDato(
             icono: Icons.store_outlined,
-            etiqueta: 'ORIGEN',
+            etiqueta: pedido.nombreLocal == null
+                ? 'ORIGEN'
+                : 'ORIGEN · ${pedido.nombreLocal!.toUpperCase()}',
             valor: pedido.direccionOrigen,
             valorSecundario: pedido.zonaOrigen?.nombre,
             valorMultilinea: true,

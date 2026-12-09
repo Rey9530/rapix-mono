@@ -753,7 +753,12 @@ class _PantallaMapaRutaEstado extends ConsumerState<PantallaMapaRuta>
               ? _TipoParada.origen
               : _TipoParada.destino,
           clave: p.clave,
-          nombreMostrar: p.nombre,
+          // En recogidas se añade el local cuando aporta algo, para que dos
+          // locales del mismo vendedor no se vean como la misma parada.
+          nombreMostrar: switch ((p.nombre, ruta.etiquetaLocalDe(p))) {
+            (final nombre?, final local?) => '$nombre · $local',
+            (final nombre, final local) => nombre ?? local,
+          },
         ),
     ];
     setState(() {

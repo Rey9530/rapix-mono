@@ -28,6 +28,8 @@ class Pedido with _$Pedido {
     required EstadoPedido estado,
     String? vendedorId,
     String? nombreVendedor,
+    String? localId,
+    String? nombreLocal,
     String? nombreCliente,
     String? telefonoCliente,
     String? emailCliente,
@@ -56,16 +58,22 @@ class Pedido with _$Pedido {
 
   factory Pedido.fromJson(Map<String, dynamic> json) => _$PedidoFromJson(json);
 
-  /// Normaliza el JSON recibido por endpoints que incluyen la relacion
-  /// `vendedor` anidada (p. ej. `/repartidores/yo/recogidas-pendientes`)
-  /// al shape aplanado que usa el modelo Freezed.
+  /// Normaliza el JSON recibido por endpoints que incluyen las relaciones
+  /// `vendedor` y `local` anidadas (p. ej.
+  /// `/repartidores/yo/recogidas-pendientes`) al shape aplanado que usa el
+  /// modelo Freezed. `local` puede venir en `null` en pedidos antiguos.
   factory Pedido.desdeJsonAnidado(Map<String, dynamic> json) {
     final vendedor = json['vendedor'] as Map<String, dynamic>?;
+    final local = json['local'] as Map<String, dynamic>?;
     return Pedido.fromJson({
       ...json,
       'vendedorId': vendedor?['id'] ?? json['vendedorId'],
       'nombreVendedor': vendedor?['nombreNegocio'],
-    }..remove('vendedor'));
+      'localId': local?['id'] ?? json['localId'],
+      'nombreLocal': local?['nombre'],
+    }
+      ..remove('vendedor')
+      ..remove('local'));
   }
 }
 

@@ -7,6 +7,7 @@ import '../../data/modelos/pedido.dart';
 import '../../data/repositorios/pedidos_repositorio.dart';
 import '../../widgets/boton_con_carga.dart';
 import '../../widgets/tarjeta_pedido.dart';
+import '../recogidas/agrupacion_recogidas.dart';
 import 'proveedor_en_curso.dart';
 
 class PantallaListaEnCurso extends ConsumerStatefulWidget {
@@ -176,25 +177,6 @@ class _PantallaListaEnCursoState extends ConsumerState<PantallaListaEnCurso> {
     }
   }
 
-  List<_GrupoEnCurso> _agruparPorVendedor(List<Pedido> lista) {
-    final grupos = <_GrupoEnCurso>[];
-    final indices = <String, int>{};
-    for (final p in lista) {
-      final clave = p.vendedorId ?? '__sin_vendedor__';
-      final i = indices[clave];
-      if (i == null) {
-        indices[clave] = grupos.length;
-        grupos.add(_GrupoEnCurso(
-          nombre: p.nombreVendedor ?? 'Sin vendedor',
-          pedidos: [p],
-        ));
-      } else {
-        grupos[i].pedidos.add(p);
-      }
-    }
-    return grupos;
-  }
-
   @override
   Widget build(BuildContext context) {
     final asincrono = ref.watch(pedidosEnCursoProveedor);
@@ -224,7 +206,8 @@ class _PantallaListaEnCursoState extends ConsumerState<PantallaListaEnCurso> {
                   ),
                   data: (lista) {
                     if (lista.isEmpty) return const _EstadoVacio();
-                    final grupos = _agruparPorVendedor(lista);
+                    // Por tienda + local, igual que la lista de recogidas.
+                    final grupos = agruparPorTiendaYLocal(lista);
                     return ListView.builder(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       itemCount: grupos.length,
@@ -316,7 +299,7 @@ class _BarraSeleccion extends StatelessWidget {
 }
 
 class _GrupoVendedor extends StatelessWidget {
-  final _GrupoEnCurso grupo;
+  final GrupoTiendaLocal grupo;
   final EstadoPedido? estadoAnclado;
   final Set<String> seleccionados;
   final bool modoSeleccion;
@@ -346,6 +329,13 @@ class _GrupoVendedor extends StatelessWidget {
                 fontWeight: FontWeight.bold,
               ),
         ),
+        subtitle: grupo.subtitulo == null
+            ? null
+            : Text(
+                grupo.subtitulo!,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+              ),
         children: grupo.pedidos.map((p) {
           final deshabilitada =
               modoSeleccion && p.estado != estadoAnclado;
@@ -424,12 +414,6 @@ class _Error extends StatelessWidget {
       ],
     );
   }
-}
-
-class _GrupoEnCurso {
-  final String nombre;
-  final List<Pedido> pedidos;
-  _GrupoEnCurso({required this.nombre, required this.pedidos});
 }
 
 class _AccionBulk {

@@ -26,6 +26,8 @@ mixin _$Pedido {
   EstadoPedido get estado => throw _privateConstructorUsedError;
   String? get vendedorId => throw _privateConstructorUsedError;
   String? get nombreVendedor => throw _privateConstructorUsedError;
+  String? get localId => throw _privateConstructorUsedError;
+  String? get nombreLocal => throw _privateConstructorUsedError;
   String? get nombreCliente => throw _privateConstructorUsedError;
   String? get telefonoCliente => throw _privateConstructorUsedError;
   String? get emailCliente => throw _privateConstructorUsedError;
@@ -71,6 +73,8 @@ abstract class $PedidoCopyWith<$Res> {
     EstadoPedido estado,
     String? vendedorId,
     String? nombreVendedor,
+    String? localId,
+    String? nombreLocal,
     String? nombreCliente,
     String? telefonoCliente,
     String? emailCliente,
@@ -118,6 +122,8 @@ class _$PedidoCopyWithImpl<$Res, $Val extends Pedido>
     Object? estado = null,
     Object? vendedorId = freezed,
     Object? nombreVendedor = freezed,
+    Object? localId = freezed,
+    Object? nombreLocal = freezed,
     Object? nombreCliente = freezed,
     Object? telefonoCliente = freezed,
     Object? emailCliente = freezed,
@@ -164,6 +170,14 @@ class _$PedidoCopyWithImpl<$Res, $Val extends Pedido>
             nombreVendedor: freezed == nombreVendedor
                 ? _value.nombreVendedor
                 : nombreVendedor // ignore: cast_nullable_to_non_nullable
+                      as String?,
+            localId: freezed == localId
+                ? _value.localId
+                : localId // ignore: cast_nullable_to_non_nullable
+                      as String?,
+            nombreLocal: freezed == nombreLocal
+                ? _value.nombreLocal
+                : nombreLocal // ignore: cast_nullable_to_non_nullable
                       as String?,
             nombreCliente: freezed == nombreCliente
                 ? _value.nombreCliente
@@ -281,6 +295,8 @@ abstract class _$$PedidoImplCopyWith<$Res> implements $PedidoCopyWith<$Res> {
     EstadoPedido estado,
     String? vendedorId,
     String? nombreVendedor,
+    String? localId,
+    String? nombreLocal,
     String? nombreCliente,
     String? telefonoCliente,
     String? emailCliente,
@@ -327,6 +343,8 @@ class __$$PedidoImplCopyWithImpl<$Res>
     Object? estado = null,
     Object? vendedorId = freezed,
     Object? nombreVendedor = freezed,
+    Object? localId = freezed,
+    Object? nombreLocal = freezed,
     Object? nombreCliente = freezed,
     Object? telefonoCliente = freezed,
     Object? emailCliente = freezed,
@@ -373,6 +391,14 @@ class __$$PedidoImplCopyWithImpl<$Res>
         nombreVendedor: freezed == nombreVendedor
             ? _value.nombreVendedor
             : nombreVendedor // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        localId: freezed == localId
+            ? _value.localId
+            : localId // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        nombreLocal: freezed == nombreLocal
+            ? _value.nombreLocal
+            : nombreLocal // ignore: cast_nullable_to_non_nullable
                   as String?,
         nombreCliente: freezed == nombreCliente
             ? _value.nombreCliente
@@ -484,6 +510,8 @@ class _$PedidoImpl implements _Pedido {
     required this.estado,
     this.vendedorId,
     this.nombreVendedor,
+    this.localId,
+    this.nombreLocal,
     this.nombreCliente,
     this.telefonoCliente,
     this.emailCliente,
@@ -523,6 +551,10 @@ class _$PedidoImpl implements _Pedido {
   final String? vendedorId;
   @override
   final String? nombreVendedor;
+  @override
+  final String? localId;
+  @override
+  final String? nombreLocal;
   @override
   final String? nombreCliente;
   @override
@@ -574,7 +606,7 @@ class _$PedidoImpl implements _Pedido {
 
   @override
   String toString() {
-    return 'Pedido(id: $id, codigoSeguimiento: $codigoSeguimiento, estado: $estado, vendedorId: $vendedorId, nombreVendedor: $nombreVendedor, nombreCliente: $nombreCliente, telefonoCliente: $telefonoCliente, emailCliente: $emailCliente, direccionOrigen: $direccionOrigen, latitudOrigen: $latitudOrigen, longitudOrigen: $longitudOrigen, notasOrigen: $notasOrigen, direccionDestino: $direccionDestino, latitudDestino: $latitudDestino, longitudDestino: $longitudDestino, notasDestino: $notasDestino, descripcionPaquete: $descripcionPaquete, pesoPaqueteKg: $pesoPaqueteKg, valorDeclarado: $valorDeclarado, urlFotoPaquete: $urlFotoPaquete, metodoPago: $metodoPago, modoFacturacion: $modoFacturacion, costoEnvio: $costoEnvio, montoContraEntrega: $montoContraEntrega, recogidoEn: $recogidoEn, enIntercambioEn: $enIntercambioEn, entregadoEn: $entregadoEn, creadoEn: $creadoEn, actualizadoEn: $actualizadoEn)';
+    return 'Pedido(id: $id, codigoSeguimiento: $codigoSeguimiento, estado: $estado, vendedorId: $vendedorId, nombreVendedor: $nombreVendedor, localId: $localId, nombreLocal: $nombreLocal, nombreCliente: $nombreCliente, telefonoCliente: $telefonoCliente, emailCliente: $emailCliente, direccionOrigen: $direccionOrigen, latitudOrigen: $latitudOrigen, longitudOrigen: $longitudOrigen, notasOrigen: $notasOrigen, direccionDestino: $direccionDestino, latitudDestino: $latitudDestino, longitudDestino: $longitudDestino, notasDestino: $notasDestino, descripcionPaquete: $descripcionPaquete, pesoPaqueteKg: $pesoPaqueteKg, valorDeclarado: $valorDeclarado, urlFotoPaquete: $urlFotoPaquete, metodoPago: $metodoPago, modoFacturacion: $modoFacturacion, costoEnvio: $costoEnvio, montoContraEntrega: $montoContraEntrega, recogidoEn: $recogidoEn, enIntercambioEn: $enIntercambioEn, entregadoEn: $entregadoEn, creadoEn: $creadoEn, actualizadoEn: $actualizadoEn)';
   }
 
   @override
@@ -590,6 +622,9 @@ class _$PedidoImpl implements _Pedido {
                 other.vendedorId == vendedorId) &&
             (identical(other.nombreVendedor, nombreVendedor) ||
                 other.nombreVendedor == nombreVendedor) &&
+            (identical(other.localId, localId) || other.localId == localId) &&
+            (identical(other.nombreLocal, nombreLocal) ||
+                other.nombreLocal == nombreLocal) &&
             (identical(other.nombreCliente, nombreCliente) ||
                 other.nombreCliente == nombreCliente) &&
             (identical(other.telefonoCliente, telefonoCliente) ||
@@ -649,6 +684,8 @@ class _$PedidoImpl implements _Pedido {
     estado,
     vendedorId,
     nombreVendedor,
+    localId,
+    nombreLocal,
     nombreCliente,
     telefonoCliente,
     emailCliente,
@@ -696,6 +733,8 @@ abstract class _Pedido implements Pedido {
     required final EstadoPedido estado,
     final String? vendedorId,
     final String? nombreVendedor,
+    final String? localId,
+    final String? nombreLocal,
     final String? nombreCliente,
     final String? telefonoCliente,
     final String? emailCliente,
@@ -734,6 +773,10 @@ abstract class _Pedido implements Pedido {
   String? get vendedorId;
   @override
   String? get nombreVendedor;
+  @override
+  String? get localId;
+  @override
+  String? get nombreLocal;
   @override
   String? get nombreCliente;
   @override

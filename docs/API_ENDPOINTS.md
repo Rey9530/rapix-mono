@@ -128,6 +128,58 @@ Crea un usuario (típicamente repartidores o admins).
 { "estado": "SUSPENDIDO", "motivo": "Incumplimiento" }
 ```
 
+> `GET /usuarios/:id` de un vendedor incluye `perfilVendedor.locales` (locales activos, el principal primero): `[{ id, nombre, direccion, latitud, longitud, esPrincipal }]`.
+
+---
+
+## 🏬 Locales del vendedor
+
+Un vendedor puede tener varios **locales** (sucursales): los puntos donde el repartidor recoge sus paquetes. Siempre existe exactamente un local **principal**; `PerfilVendedor.direccion/latitud/longitud` es una copia del principal y se mantiene sincronizada en ambos sentidos (editar el local principal actualiza el perfil y `PATCH /usuarios/yo/perfil-vendedor` actualiza el local principal). Máximo 20 locales activos por vendedor. El borrado es lógico (`activo = false`).
+
+Todos los endpoints exigen rol `VENDEDOR` (`403 SOLO_VENDEDORES` en otro caso).
+
+### `GET /usuarios/yo/locales` 🔒 `VENDEDOR`
+Locales activos, el principal primero. `zona` es la zona de cobertura que contiene el punto, o `null` si quedó fuera (por ejemplo, tras redibujar una zona).
+
+```json
+[
+  {
+    "id": "uuid",
+    "nombre": "Local principal",
+    "direccion": "Calle Ejemplo 123",
+    "latitud": 13.6929,
+    "longitud": -89.2182,
+    "esPrincipal": true,
+    "zona": { "id": "uuid", "codigo": "A", "nombre": "Zona A" },
+    "creadoEn": "2026-12-08T10:00:00Z",
+    "actualizadoEn": "2026-12-08T10:00:00Z"
+  }
+]
+```
+
+### `POST /usuarios/yo/locales` 🔒 `VENDEDOR`
+```json
+{ "nombre": "Sucursal Norte", "direccion": "Avenida Ejemplo 45", "latitud": 13.71, "longitud": -89.20, "esPrincipal": false }
+```
+`nombre` 2–60 caracteres, `direccion` 5–240. La ubicación **debe estar dentro de una zona de cobertura activa** (misma validación que el origen de un pedido). Con `esPrincipal: true` el local nuevo pasa a ser el principal. Responde `201` con el local.
+
+### `PATCH /usuarios/yo/locales/:id` 🔒 `VENDEDOR`
+Mismos campos, todos opcionales. `latitud` y `longitud` se envían juntas. `esPrincipal: true` lo convierte en principal; `esPrincipal: false` sobre el principal se rechaza (se marca otro en su lugar). Los pedidos ya creados **no cambian**: guardan una copia de la dirección del local al momento de crearse.
+
+### `DELETE /usuarios/yo/locales/:id` 🔒 `VENDEDOR`
+Responde `204`. No se puede eliminar el único local, el principal ni uno con pedidos en curso.
+
+**Errores**:
+- `400 LOCAL_FUERA_DE_COBERTURA` — el punto no cae en ninguna zona activa.
+- `400 COORDENADAS_INCOMPLETAS` — llegó solo `latitud` o solo `longitud`.
+- `400 LIMITE_LOCALES_ALCANZADO` — ya hay 20 locales activos.
+- `400 DEBE_HABER_PRINCIPAL` — se intentó desmarcar el principal.
+- `400 ULTIMO_LOCAL` — se intentó eliminar el único local.
+- `400 REASIGNAR_PRINCIPAL_PRIMERO` — se intentó eliminar el principal.
+- `404 LOCAL_NO_ENCONTRADO` — no existe, está inactivo o es de otro vendedor.
+- `409 LOCAL_NOMBRE_DUPLICADO` — ya hay un local activo con ese nombre.
+- `409 LOCAL_CON_PEDIDOS_ACTIVOS` — tiene pedidos entre `PENDIENTE_ASIGNACION` y `FALLIDO`.
+
 ---
 
 ## 🗺️ Zonas
@@ -201,9 +253,7 @@ Crear un pedido.
   "nombreCliente": "María Gómez",
   "telefonoCliente": "+50277778888",
   "emailCliente": "maria@mail.com",
-  "direccionOrigen": "Mi Tienda, Zona 10",
-  "latitudOrigen": 14.6089,
-  "longitudOrigen": -90.5132,
+  "localId": "uuid-del-local",
   "direccionDestino": "Calle 5, Zona 14",
   "latitudDestino": 14.5923,
   "longitudDestino": -90.5044,
@@ -216,6 +266,10 @@ Crear un pedido.
   "programadoPara": "2025-04-23T09:00:00Z"
 }
 ```
+
+> **Origen del pedido (`localId`).** El origen **siempre se toma de un local del vendedor**, nunca de lo que envíe el cliente. Si el vendedor tiene un solo local, `localId` es opcional y se usa ese. Si tiene varios, `localId` es **obligatorio** (`400 PEDIDO_LOCAL_REQUERIDO`); un id inexistente, inactivo o de otro vendedor da `400 PEDIDO_LOCAL_INVALIDO`. El pedido guarda `localId` y una copia de la dirección y coordenadas del local (`direccionOrigen`, `latitudOrigen`, `longitudOrigen`). Los campos `direccionOrigen`/`latitudOrigen`/`longitudOrigen` del cuerpo están **obsoletos**: se aceptan por compatibilidad con versiones anteriores de la app y se ignoran.
+>
+> `GET /pedidos/contexto-vendedor` devuelve además `locales` (misma forma que `GET /usuarios/yo/locales`) para que la app muestre el selector, y `GET /pedidos/:id` incluye `localId` y `local: { id, nombre }` (`null` en pedidos anteriores a los locales).
 
 > **`programadoPara` y zona horaria.** Si el valor trae zona (`Z` o `±hh:mm`) se respeta. Si **no** la trae (`2025-04-23T00:00:00.000` o solo `2025-04-23`) se interpreta como hora de El Salvador (UTC-6), no como hora del servidor. Las apps envían el día elegido como medianoche de El Salvador (`2025-04-23T00:00:00-06:00`). Lo mismo aplica a `PATCH /pedidos/:id`.
 
@@ -330,6 +384,8 @@ Pedidos asignados (filtros: `?estado=RECOGIDO`).
 ### `GET /repartidores/yo/recogidas-pendientes` 🔒 `REPARTIDOR`
 Pedidos `ASIGNADO` que el repartidor debe recoger: los programados para hoy o antes y, además, los programados hasta `DIAS_ANTICIPACION_RECOGIDA` días después (hoy vale `1`: lo programado para mañana ya aparece hoy). Los días se cuentan en hora de El Salvador.
 
+Cada pedido incluye `localId` y `local: { id, nombre }`, y la lista viene ordenada por vendedor y local. La app del repartidor agrupa por **tienda + local**: dos locales del mismo vendedor son dos paradas distintas de la ruta.
+
 ### `GET /repartidores/yo/entregas-pendientes` 🔒 `REPARTIDOR`
 Paquetes en punto de intercambio que el repartidor debe llevar a destino.
 
@@ -344,7 +400,7 @@ Notifica al vendedor (canal PUSH/FCM) que el rider ya está en el local. **No ca
 
 Mensaje genérico enviado al vendedor (no incluye el código del pedido):
 - **Título**: `Tu rider está en el local`
-- **Cuerpo**: `El rider {nombreCompleto} ya está en el local por los paquetes.`
+- **Cuerpo**: `El rider {nombreCompleto} ya está en el local por los paquetes.` Si el vendedor tiene varios locales activos, dice a cuál llegó: `… ya está en tu local «Sucursal Norte» por los paquetes.` Los datos del push incluyen `localId` y `nombreLocal`.
 
 ```json
 {

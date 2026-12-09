@@ -303,8 +303,31 @@ model PerfilVendedor {
   paquetes         PaqueteRecargado[]
   cuentasBancarias CuentaBancaria[]
   depositos        DepositoVendedor[]
+  locales          Local[]
 
   @@map("perfiles_vendedor")
+}
+
+// Local (sucursal) de un vendedor: punto desde el que salen sus pedidos.
+// Todo vendedor tiene al menos uno; el principal se mantiene sincronizado
+// con `PerfilVendedor.direccion/latitud/longitud`. Borrado lógico (`activo`).
+model Local {
+  id            String   @id @default(uuid())
+  vendedorId    String
+  nombre        String
+  direccion     String
+  latitud       Float
+  longitud      Float
+  esPrincipal   Boolean  @default(false)
+  activo        Boolean  @default(true)
+  creadoEn      DateTime @default(now())
+  actualizadoEn DateTime @updatedAt
+
+  vendedor PerfilVendedor @relation(fields: [vendedorId], references: [id], onDelete: Cascade)
+  pedidos  Pedido[]
+
+  @@index([vendedorId, activo])
+  @@map("locales")
 }
 
 model Banco {
@@ -444,6 +467,9 @@ model Pedido {
   telefonoCliente String
   emailCliente    String?
 
+  // Local del vendedor del que sale el pedido. La dirección y las coordenadas
+  // de origen se copian del local al crear el pedido (foto del momento).
+  localId         String?
   direccionOrigen String
   latitudOrigen   Float
   longitudOrigen  Float
@@ -491,6 +517,7 @@ model Pedido {
   actualizadoEn DateTime @updatedAt
 
   vendedor           PerfilVendedor    @relation(fields: [vendedorId], references: [id])
+  local              Local?            @relation(fields: [localId], references: [id], onDelete: SetNull)
   zonaOrigen         Zona?             @relation("PedidoZonaOrigen", fields: [zonaOrigenId], references: [id])
   zonaDestino        Zona?             @relation("PedidoZonaDestino", fields: [zonaDestinoId], references: [id])
   repartidorRecogida PerfilRepartidor? @relation("RepartidorRecogida", fields: [repartidorRecogidaId], references: [id])
@@ -508,6 +535,7 @@ model Pedido {
   @@index([repartidorRecogidaId])
   @@index([repartidorEntregaId])
   @@index([vendedorId, depositoId, metodoPago, estado])
+  @@index([localId])
   @@map("pedidos")
 }
 

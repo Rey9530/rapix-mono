@@ -25,6 +25,8 @@ class Pedido {
     this.notasOrigen,
     this.notasDestino,
     this.zonaOrigen,
+    this.localId,
+    this.nombreLocal,
     this.zonaDestino,
     this.pesoPaqueteKg,
     this.valorDeclarado,
@@ -64,6 +66,10 @@ class Pedido {
   final String? notasOrigen;
   final String? notasDestino;
   final ZonaResumen? zonaOrigen;
+
+  /// Local del vendedor del que sale el pedido (null en pedidos antiguos).
+  final String? localId;
+  final String? nombreLocal;
   final ZonaResumen? zonaDestino;
   final double? pesoPaqueteKg;
   final double? valorDeclarado;
@@ -105,6 +111,10 @@ class Pedido {
       notasOrigen: json['notasOrigen'] as String?,
       notasDestino: json['notasDestino'] as String?,
       zonaOrigen: _zona(json['zonaOrigen']),
+      localId: json['localId'] as String?,
+      nombreLocal: json['local'] is Map
+          ? (json['local'] as Map)['nombre'] as String?
+          : null,
       zonaDestino: _zona(json['zonaDestino']),
       pesoPaqueteKg: parseDoubleSeguro(json['pesoPaqueteKg']),
       valorDeclarado: parseDoubleSeguro(json['valorDeclarado']),

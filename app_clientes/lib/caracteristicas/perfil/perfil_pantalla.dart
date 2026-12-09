@@ -9,6 +9,7 @@ import '../../nucleo/tema/tokens_rapix.dart';
 import '../../nucleo/util/fechas.dart';
 import '../autenticacion/autenticacion_controlador.dart';
 import 'cuentas_bancarias/cuentas_bancarias_controlador.dart';
+import 'locales/locales_controlador.dart';
 
 class PerfilPantalla extends ConsumerWidget {
   const PerfilPantalla({super.key});
@@ -622,6 +623,13 @@ class _ListaAccesos extends ConsumerWidget {
     final items = <_AccesoItem>[
       if (esVendedor)
         _AccesoItem(
+          icono: Icons.storefront_outlined,
+          titulo: 'Mis locales',
+          subtituloBuilder: (ctx, ref) => _resumenLocales(ref),
+          onTap: (ctx) => ctx.push('/perfil/locales'),
+        ),
+      if (esVendedor)
+        _AccesoItem(
           icono: Icons.account_balance_outlined,
           titulo: 'Datos bancarios',
           subtituloBuilder: (ctx, ref) => _resumenCuentasBancarias(ref),
@@ -675,6 +683,19 @@ class _ListaAccesos extends ConsumerWidget {
           ],
         ],
       ),
+    );
+  }
+
+  String _resumenLocales(WidgetRef ref) {
+    final async = ref.watch(localesProvider);
+    return async.when(
+      loading: () => 'Cargando...',
+      error: (_, _) => 'No disponible',
+      data: (lista) {
+        if (lista.isEmpty) return 'Agregar local';
+        if (lista.length == 1) return lista.first.nombre;
+        return '${lista.length} locales';
+      },
     );
   }
 

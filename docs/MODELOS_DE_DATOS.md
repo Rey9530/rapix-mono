@@ -159,9 +159,12 @@ export class CrearPedidoDto {
   @IsPhoneNumber()            telefonoCliente: string;
   @IsOptional() @IsEmail()    emailCliente?: string;
 
-  @IsString()    direccionOrigen: string;
-  @IsLatitude()  latitudOrigen: number;
-  @IsLongitude() longitudOrigen: number;
+  // Local del que sale el pedido. Obligatorio si el vendedor tiene varios.
+  @IsOptional() @IsUUID() localId?: string;
+  // Obsoletos: el origen se toma del local; se aceptan y se ignoran.
+  @IsOptional() @IsString()    direccionOrigen?: string;
+  @IsOptional() @IsLatitude()  latitudOrigen?: number;
+  @IsOptional() @IsLongitude() longitudOrigen?: number;
   @IsOptional() @IsString() notasOrigen?: string;
 
   @IsString()    direccionDestino: string;
@@ -176,6 +179,31 @@ export class CrearPedidoDto {
   @IsEnum(MetodoPago) metodoPago: MetodoPago;
   @IsOptional() @IsNumber() @Min(0) montoContraEntrega?: number;
   @IsOptional() @IsDateString() programadoPara?: string;
+}
+```
+
+### `CrearLocalDto` / `ActualizarLocalDto` / `LocalDto`
+```typescript
+export class CrearLocalDto {
+  @IsString() @Length(2, 60)  nombre: string;
+  @IsString() @Length(5, 240) direccion: string;
+  @IsLatitude()  latitud: number;
+  @IsLongitude() longitud: number;
+  @IsOptional() @IsBoolean() esPrincipal?: boolean;
+}
+
+export class ActualizarLocalDto extends PartialType(CrearLocalDto) {}
+
+export class LocalDto {
+  id: string;
+  nombre: string;
+  direccion: string;
+  latitud: number;
+  longitud: number;
+  esPrincipal: boolean;
+  zona: { id: string; codigo: string; nombre: string } | null; // null = fuera de cobertura
+  creadoEn: string;
+  actualizadoEn: string;
 }
 ```
 

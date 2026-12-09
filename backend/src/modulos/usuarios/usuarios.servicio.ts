@@ -31,6 +31,7 @@ import { ActualizarPerfilPropioDto } from './dto/actualizar-perfil-propio.dto.js
 import { ActualizarPerfilVendedorDto } from './dto/actualizar-perfil-vendedor.dto.js';
 import { ActualizarUsuarioDto } from './dto/actualizar-usuario.dto.js';
 import { AsignarPaqueteDto } from './dto/asignar-paquete.dto.js';
+import { sincronizarLocalPrincipal } from '../locales/locales.utiles.js';
 import { CrearUsuarioDto } from './dto/crear-usuario.dto.js';
 import { ListarUsuariosDto } from './dto/listar-usuarios.dto.js';
 import { UsuarioDetalleDto } from './dto/usuario-detalle.dto.js';
@@ -92,7 +93,14 @@ export class UsuariosServicio {
       where: { id },
       include: {
         perfilAdmin: true,
-        perfilVendedor: true,
+        perfilVendedor: {
+          include: {
+            locales: {
+              where: { activo: true },
+              orderBy: [{ esPrincipal: 'desc' }, { creadoEn: 'asc' }],
+            },
+          },
+        },
         perfilRepartidor: {
           include: {
             zonas: { include: { zona: true } },
@@ -203,7 +211,7 @@ export class UsuariosServicio {
             'Para rol VENDEDOR se requieren nombreNegocio, direccion, latitud y longitud',
           );
         }
-        await tx.perfilVendedor.create({
+        const perfil = await tx.perfilVendedor.create({
           data: {
             usuarioId: creado.id,
             nombreNegocio: dto.nombreNegocio,
@@ -212,6 +220,7 @@ export class UsuariosServicio {
             longitud: dto.longitud,
           },
         });
+        await sincronizarLocalPrincipal(tx, perfil);
       } else if (dto.rol === 'REPARTIDOR') {
         if (!dto.tipoVehiculo || !dto.documentoIdentidad) {
           throw new BadRequestException(
@@ -364,9 +373,20 @@ export class UsuariosServicio {
       return this.obtenerPorId(usuario.id);
     }
 
-    await this.prisma.perfilVendedor.update({
-      where: { usuarioId: usuario.id },
-      data,
+    await this.prisma.$transaction(async (tx) => {
+      const perfil = await tx.perfilVendedor.update({
+        where: { usuarioId: usuario.id },
+        data,
+      });
+      // El domicilio del perfil es el de su local principal: si cambia aquí,
+      // se copia al local para que no diverjan.
+      if (
+        dto.direccion !== undefined ||
+        dto.latitud !== undefined ||
+        dto.longitud !== undefined
+      ) {
+        await sincronizarLocalPrincipal(tx, perfil);
+      }
     });
 
     return this.obtenerPorId(usuario.id);

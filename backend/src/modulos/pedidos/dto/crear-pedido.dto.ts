@@ -11,6 +11,7 @@ import {
   IsOptional,
   IsPositive,
   IsString,
+  IsUUID,
   Matches,
   MaxLength,
 } from 'class-validator';
@@ -39,22 +40,40 @@ export class CrearPedidoDto {
   @IsEmail()
   emailCliente?: string;
 
-  @ApiProperty()
+  @ApiProperty({
+    required: false,
+    format: 'uuid',
+    description:
+      'Local del vendedor del que sale el pedido. Obligatorio si el vendedor tiene más de un local; con un solo local se usa ese.',
+  })
+  @IsOptional()
+  @IsUUID()
+  localId?: string;
+
+  @ApiProperty({
+    required: false,
+    deprecated: true,
+    description:
+      'Ignorado: la dirección de origen se toma del local. Se acepta por compatibilidad con versiones anteriores de la app.',
+  })
+  @IsOptional()
   @IsString()
   @MaxLength(240)
-  direccionOrigen!: string;
+  direccionOrigen?: string;
 
-  @ApiProperty()
+  @ApiProperty({ required: false, deprecated: true })
+  @IsOptional()
   @Type(() => Number)
   @IsNumber()
   @IsLatitude()
-  latitudOrigen!: number;
+  latitudOrigen?: number;
 
-  @ApiProperty()
+  @ApiProperty({ required: false, deprecated: true })
+  @IsOptional()
   @Type(() => Number)
   @IsNumber()
   @IsLongitude()
-  longitudOrigen!: number;
+  longitudOrigen?: number;
 
   @ApiProperty({ required: false })
   @IsOptional()

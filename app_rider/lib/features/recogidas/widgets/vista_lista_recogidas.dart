@@ -11,11 +11,13 @@ import '../../../widgets/tarjeta_pedido.dart';
 import '../../rutas/aviso_ruta.dart';
 import '../../rutas/proveedor_ruta.dart';
 import '../../rutas/ruta_del_dia.dart';
+import '../agrupacion_recogidas.dart';
 import '../proveedor_recogidas.dart';
 
-/// Contenido del tab "Listado": los pedidos por recoger agrupados por tienda,
-/// en el mismo orden que la pestaña «Ruta» y con su número de parada. Las
-/// tiendas sin ubicación van al final.
+/// Contenido del tab "Listado": los pedidos por recoger agrupados por tienda
+/// y local (cada local de un vendedor es una parada), en el mismo orden que
+/// la pestaña «Ruta» y con su número de parada. Las tiendas sin ubicación van
+/// al final.
 class VistaListaRecogidas extends ConsumerWidget {
   const VistaListaRecogidas({super.key});
 
@@ -88,17 +90,23 @@ class VistaListaRecogidas extends ConsumerWidget {
               ],
             );
           }
-          // Los grupos se forman en el orden en que aparece cada tienda,
-          // así que basta con ordenar antes los pedidos según la ruta.
-          final grupos = _agruparPorVendedor(ruta?.ordenar(lista) ?? lista);
+          // Los grupos (tienda + local) se forman en el orden en que aparece
+          // cada uno, así que basta con ordenar antes los pedidos según la
+          // ruta. Usan la misma clave que las paradas de la ruta.
+          final grupos = agruparPorTiendaYLocal(ruta?.ordenar(lista) ?? lista);
           return ListView.builder(
             padding: const EdgeInsets.symmetric(vertical: 8),
             itemCount: grupos.length,
             itemBuilder: (context, index) {
               final grupo = grupos[index];
               return _GrupoVendedor(
+                // Con `key`, si la lista se reordena, el estado de un grupo
+                // (enviando aviso) no pasa al grupo que ocupe su lugar.
+                key: ValueKey(grupo.clave),
+                claveParada: grupo.clave,
                 numeroParada: ruta?.numeroDeParada(grupo.pedidos.first.id),
                 nombre: grupo.nombre,
+                subtitulo: grupo.subtitulo,
                 pedidos: grupo.pedidos,
                 vendedorId: grupo.vendedorId,
                 onTapPedido: (id) => context.go('/inicio/recogidas/$id'),
@@ -109,52 +117,31 @@ class VistaListaRecogidas extends ConsumerWidget {
       ),
     );
   }
-
-  List<_GrupoRecogidas> _agruparPorVendedor(List<Pedido> lista) {
-    final grupos = <_GrupoRecogidas>[];
-    final indicePorVendedor = <String, int>{};
-    for (final pedido in lista) {
-      final clave = pedido.vendedorId ?? '__sin_vendedor__';
-      final indice = indicePorVendedor[clave];
-      if (indice == null) {
-        indicePorVendedor[clave] = grupos.length;
-        grupos.add(_GrupoRecogidas(
-          nombre: pedido.nombreVendedor ?? 'Sin vendedor',
-          vendedorId: pedido.vendedorId,
-          pedidos: [pedido],
-        ));
-      } else {
-        grupos[indice].pedidos.add(pedido);
-      }
-    }
-    return grupos;
-  }
-}
-
-class _GrupoRecogidas {
-  final String nombre;
-  final String? vendedorId;
-  final List<Pedido> pedidos;
-
-  _GrupoRecogidas({
-    required this.nombre,
-    required this.vendedorId,
-    required this.pedidos,
-  });
 }
 
 class _GrupoVendedor extends ConsumerStatefulWidget {
-  /// Número de la tienda en la ruta, o `null` si no está en ella (ruta aún
-  /// sin calcular o tienda sin ubicación).
+  /// Número de la parada (tienda + local) en la ruta, o `null` si no está en
+  /// ella (ruta aún sin calcular o tienda sin ubicación).
   final int? numeroParada;
   final String nombre;
+
+  /// Local y dirección de la parada, cuando ayudan a distinguirla (ver
+  /// [GrupoTiendaLocal.subtitulo]).
+  final String? subtitulo;
+
+  /// Clave tienda + local de la parada: el enfriamiento del aviso va por
+  /// parada, no por vendedor, porque cada local se avisa por separado.
+  final String claveParada;
   final String? vendedorId;
   final List<Pedido> pedidos;
   final void Function(String id) onTapPedido;
 
   const _GrupoVendedor({
+    super.key,
     required this.numeroParada,
     required this.nombre,
+    required this.subtitulo,
+    required this.claveParada,
     required this.vendedorId,
     required this.pedidos,
     required this.onTapPedido,
@@ -171,8 +158,7 @@ class _GrupoVendedorEstado extends ConsumerState<_GrupoVendedor> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final avisos = ref.watch(avisosEnviadosPorVendedor);
-    final vendedorKey = widget.vendedorId ?? '__sin_vendedor__';
-    final enCooldown = vendedorEnCooldown(avisos, vendedorKey);
+    final enCooldown = vendedorEnCooldown(avisos, widget.claveParada);
     final primerPedido = widget.pedidos.first;
     final puedeAvisar = primerPedido.estado == EstadoPedido.ASIGNADO;
 
@@ -191,6 +177,13 @@ class _GrupoVendedorEstado extends ConsumerState<_GrupoVendedor> {
                 fontWeight: FontWeight.bold,
               ),
         ),
+        subtitle: widget.subtitulo == null
+            ? null
+            : Text(
+                widget.subtitulo!,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+              ),
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -234,7 +227,6 @@ class _GrupoVendedorEstado extends ConsumerState<_GrupoVendedor> {
   Future<void> _avisarLlegada() async {
     final messenger = ScaffoldMessenger.of(context);
     final repo = ref.read(pedidosRepositorioProveedor);
-    final vendedorKey = widget.vendedorId ?? '__sin_vendedor__';
     final primerPedido = widget.pedidos.first;
 
     setState(() => _enviando = true);
@@ -253,7 +245,7 @@ class _GrupoVendedorEstado extends ConsumerState<_GrupoVendedor> {
       final actuales = ref.read(avisosEnviadosPorVendedor);
       ref.read(avisosEnviadosPorVendedor.notifier).state = {
         ...actuales,
-        vendedorKey: DateTime.now(),
+        widget.claveParada: DateTime.now(),
       };
       if (!mounted) return;
       messenger.showSnackBar(

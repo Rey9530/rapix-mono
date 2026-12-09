@@ -21,6 +21,7 @@ import { RefrescarDto } from './dto/refrescar.dto.js';
 import { RegistrarDto, RolRegistrable } from './dto/registrar.dto.js';
 import { RespuestaAutenticacionDto } from './dto/respuesta-autenticacion.dto.js';
 import { UsuarioPublicoDto } from './dto/usuario-publico.dto.js';
+import { sincronizarLocalPrincipal } from '../locales/locales.utiles.js';
 import { GoogleVerificadorServicio } from './google-verificador.servicio.js';
 import { RecuperacionContrasenaServicio } from './recuperacion-contrasena.servicio.js';
 import { VerificacionCorreoServicio } from './verificacion-correo.servicio.js';
@@ -93,7 +94,7 @@ export class AutenticacionServicio {
       });
 
       if (dto.rol === RolRegistrable.VENDEDOR) {
-        await tx.perfilVendedor.create({
+        const perfil = await tx.perfilVendedor.create({
           data: {
             usuarioId: creado.id,
             nombreNegocio: dto.nombreNegocio!,
@@ -102,6 +103,8 @@ export class AutenticacionServicio {
             longitud: dto.longitud!,
           },
         });
+        // El domicilio del registro es el primer local del vendedor.
+        await sincronizarLocalPrincipal(tx, perfil);
       }
 
       return creado;
@@ -315,7 +318,7 @@ export class AutenticacionServicio {
         },
       });
 
-      await tx.perfilVendedor.upsert({
+      const perfil = await tx.perfilVendedor.upsert({
         where: { usuarioId },
         create: {
           usuarioId,
@@ -331,6 +334,7 @@ export class AutenticacionServicio {
           longitud: dto.longitud,
         },
       });
+      await sincronizarLocalPrincipal(tx, perfil);
 
       return tx.usuario.findUniqueOrThrow({
         where: { id: usuarioId },

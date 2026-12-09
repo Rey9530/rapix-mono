@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../../../data/modelos/pedido.dart';
+import '../agrupacion_recogidas.dart';
 
 /// Distancia (en metros) a la que se considera que el repartidor "llegó" a una
 /// parada de la ruta (tienda en recogidas, cliente en entregas) y se
@@ -102,23 +103,16 @@ List<Pedido> calcularRutaVecinoMasCercano({
   return resultado;
 }
 
-/// Agrupa los pedidos de una ruta por `vendedorId`, conservando el orden de
-/// visita calculado. Cada elemento del resultado representa una "parada de
-/// tienda" con todos sus pedidos. Pedidos sin `vendedorId` caen en el grupo
+/// Agrupa los pedidos de una ruta por tienda + local (ver [claveTiendaLocal]),
+/// conservando el orden de visita calculado. Cada elemento del resultado
+/// representa una "parada de tienda" con todos sus pedidos: dos locales del
+/// mismo vendedor son dos paradas. Pedidos sin `vendedorId` caen en el grupo
 /// `__sin_vendedor__`.
 List<List<Pedido>> agruparPorTienda(List<Pedido> ruta) {
   if (ruta.isEmpty) return const [];
-  final ordenVendedores = <String>[];
-  final grupos = <String, List<Pedido>>{};
-  for (final p in ruta) {
-    final clave = p.vendedorId ?? '__sin_vendedor__';
-    if (!grupos.containsKey(clave)) {
-      ordenVendedores.add(clave);
-      grupos[clave] = <Pedido>[];
-    }
-    grupos[clave]!.add(p);
-  }
-  return ordenVendedores.map((k) => grupos[k]!).toList(growable: false);
+  return agruparPorTiendaYLocal(ruta)
+      .map((grupo) => grupo.pedidos)
+      .toList(growable: false);
 }
 
 double _gradosARadianes(double grados) => grados * math.pi / 180;

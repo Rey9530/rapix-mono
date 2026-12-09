@@ -17,7 +17,7 @@ Rama: `feat/correcciones-dic-2026` (sin push, un commit por ítem). Todo se prob
 | R3 – Un solo «Total a cobrar» | Mejora | ⏳ Pendiente |
 | C1 – Limitar notificaciones al vendedor | Mejora | ✅ Completado |
 | C2 – Nombre del destinatario en plantillas | Mejora | ✅ Completado |
-| C4 – Múltiples locales | Mejora | ⏳ Pendiente |
+| C4 – Múltiples locales | Mejora | ✅ Completado (ver notas de despliegue y puntos impactados) |
 | C5 – Aviso de cuenta bancaria | Mejora | ✅ Completado |
 | R4 – «Voy en camino» / «Ya llegué» | Nueva | ⏳ Diseño pendiente de aprobación |
 | C6 – Escanear viñeta | Nueva | ⏳ Diseño pendiente de aprobación |
@@ -512,3 +512,76 @@ Un vendedor sin cuenta bancaria no recibía ninguna señal en la app: solo lo de
 
 - El aviso no se puede descartar: permanece hasta que exista una cuenta. Es intencional (sin cuenta no hay depósito).
 - El backend sigue permitiendo crear pedidos contra entrega sin cuenta bancaria; el aviso informa, no bloquea.
+
+---
+
+## C4 – Múltiples locales (sucursales) por vendedor
+
+**Situación anterior**
+
+Cada vendedor tenía un único domicilio en `PerfilVendedor` y cada pedido copiaba de ahí su origen. Además, la app enviaba la dirección y las coordenadas de origen en el cuerpo de `POST /pedidos` y el backend las aceptaba tal cual: el origen de un pedido lo decidía el cliente.
+
+**Qué se hizo**
+
+*Backend*
+
+- Modelo nuevo `Local` (`locales`): `vendedorId`, `nombre`, `direccion`, `latitud`, `longitud`, `esPrincipal`, `activo` (borrado lógico). `Pedido.localId` opcional.
+- Migración `20261208140000_agregar_locales`: crea la tabla, **convierte el domicilio actual de cada vendedor en su primer local** («Local principal») y enlaza los pedidos existentes cuyo origen coincide con ese domicilio. En la copia local: 58 vendedores → 58 locales; 88 de 89 pedidos enlazados (el restante tenía un origen distinto al domicilio actual y queda con `localId = null`, conservando su dirección).
+- Módulo `locales` con CRUD en `/usuarios/yo/locales` (solo `VENDEDOR`). Reglas: la ubicación debe caer dentro de una **zona de cobertura activa** (la misma validación `ST_Contains` del origen de un pedido); siempre hay exactamente un local principal; no se elimina el único local, ni el principal, ni uno con pedidos en curso; nombres únicos por vendedor; máximo 20.
+- `POST /pedidos`: el origen **se toma siempre del local**, ya no del cuerpo de la petición. Con un solo local se usa ese; con varios, `localId` es obligatorio (`400 PEDIDO_LOCAL_REQUERIDO`). Los campos de origen del cuerpo quedan obsoletos y se ignoran.
+- `PerfilVendedor.direccion/latitud/longitud` sigue existiendo como copia del local principal y se sincroniza en ambos sentidos (editar el local principal ↔ `PATCH /usuarios/yo/perfil-vendedor`, registro y alta desde el admin), para no romper lo que ya lo lee.
+- `GET /pedidos/contexto-vendedor` devuelve `locales`; `GET /pedidos/:id` y las listas del repartidor incluyen `local { id, nombre }`; `GET /usuarios/:id` incluye los locales del vendedor.
+- Aviso «rider en tienda»: si el vendedor tiene varios locales, el texto dice a cuál llegó («…ya está en tu local «Sucursal Norte»…»).
+
+*App del cliente*
+
+- Perfil → **«Mis locales»**: lista con el principal marcado, alta y edición (nombre, dirección y punto en el mapa), «Marcar como principal» y «Eliminar» con confirmación. Los errores del backend se muestran con mensajes claros (fuera de cobertura, nombre repetido, pedidos en curso…).
+- **Nuevo pedido**: con más de un local aparece al inicio el selector «¿De qué local sale?», sin ninguno preseleccionado. Si se intenta crear sin elegir, el formulario vuelve al selector, lo resalta y avisa. El diálogo de confirmación muestra «Sale de: …». Con un solo local no aparece nada nuevo.
+- Detalle del pedido: la fila de origen indica el local.
+
+*App del repartidor*
+
+- Las recogidas se agrupan por **tienda + local** con una sola clave compartida por la lista, la lista «en curso», el mapa y la ruta: dos locales del mismo vendedor son dos paradas con su propio número, su dirección y su botón de aviso. La cabecera muestra «Local: …» cuando ayuda a distinguir.
+- El bloqueo de 5 minutos del botón «Avísale que estoy aquí» ahora es por parada y no por vendedor (antes, avisar en un local bloqueaba el botón del otro).
+
+*Admin*
+
+- Detalle de pedido: «Local: …» en la columna de origen. Ficha del vendedor: tarjeta «Locales» con el principal marcado.
+
+**Cómo se probó**
+
+| Prueba | Resultado |
+|---|---|
+| Backend: `yarn test` | 84 pruebas en verde (15 nuevas del servicio de locales) |
+| Backend por HTTP: `entorno-local/scripts/probar-locales.py` | 53 comprobaciones en verde: guardias 401/403, alta y validaciones, cobertura, nombre duplicado, edición, principal ↔ perfil, pedidos con uno y con varios locales (`localId` obligatorio, inválido, ajeno), reglas de borrado, compatibilidad con la app anterior |
+| App del cliente: `flutter test` | 93 en verde (13 nuevas: selector, modelos, envío de `localId`); `flutter analyze` sin incidencias nuevas |
+| App del repartidor: `flutter test` | 70 en verde (30 nuevas de agrupación); `flutter analyze` sin incidencias |
+| Admin: `ng build` | Compila. **No se revisó en navegador**; sí se comprobó por HTTP que el API entrega `local` en el pedido y `locales` en la ficha |
+| Emulador, app del cliente | Crear «Sucursal Norte» eligiendo el punto en el mapa → aparece en la lista; nuevo pedido muestra el selector; crear sin elegir → aviso y selector resaltado; elegir «Sucursal Norte» → confirmación «Sale de: Sucursal Norte» → pedido creado con la dirección y coordenadas de ese local (verificado en la base); eliminar un local con pedido en curso → bloqueado con mensaje; marcar como principal → cambia |
+| Emulador, app del repartidor | Dos pedidos de la tienda de prueba, uno por local → dos paradas separadas («Local: Local principal» y «Local: Sucursal Norte»); el aviso en una no bloquea la otra |
+| Aviso de llegada (dry-run) | Con dos locales: «…ya está en tu local «Sucursal Norte»…»; con uno: «…ya está en el local…». Solo quedó la línea `[DRY-RUN]` en el log |
+
+Evidencia (datos de prueba, fuera de git): `entorno-local/generado/capturas/c4-01` a `c4-07`. La pantalla del repartidor no se capturó porque en la misma lista aparecen tiendas reales.
+
+**Otros puntos impactados**
+
+| Punto | Estado |
+|---|---|
+| Versiones anteriores de la app del cliente | Siguen funcionando mientras el vendedor tenga **un** local. Si crea un segundo local (solo posible con la app nueva) y luego usa una versión vieja, `POST /pedidos` responde `400 PEDIDO_LOCAL_REQUERIDO` con un mensaje que pide actualizar |
+| Mapa «cobertura de vendedores» del admin (`GET /zonas/:id/cobertura-vendedores`) | **No cambiado.** Sigue pintando un punto por vendedor (el local principal). Un vendedor con el principal en la zona A y una sucursal en la zona B aparece «fuera» en B. Para mostrar todos los locales hay que cambiar la consulta y la clave de los marcadores |
+| Tarifas, depósitos, cierres | Sin cambios: la tarifa es plana y los depósitos son por vendedor, no por local |
+| Edición de pedidos (`PATCH /pedidos/:id`) | No permite cambiar el local de un pedido ya creado; hay que cancelarlo y crearlo de nuevo |
+| Registro de vendedores | Sigue **sin validar cobertura** (ya era así). El local principal se crea con el domicilio registrado aunque esté fuera de zona; la app lo marca en rojo y pide corregirlo |
+| Detalle de recogida en la app del repartidor | Muestra la dirección del local (es el origen del pedido) pero no su nombre; el nombre sí está en la lista, el mapa y la ruta |
+
+**Notas de despliegue**
+
+- La migración se ejecuta sola con `prisma migrate deploy` y no borra nada. Es la única de este ítem.
+- En la copia, 4 de los 58 vendedores tienen su domicilio fuera de toda zona activa. Ya no podían crear pedidos antes de este cambio; ahora lo verán indicado en «Mis locales».
+- Conviene publicar la app del cliente nueva antes de anunciar la función: es la única que permite crear un segundo local.
+
+**Pendiente / límites**
+
+- La regla «un solo principal por vendedor» la garantiza el servicio dentro de una transacción; no hay restricción única en la base.
+- Un pedido guarda una copia de la dirección del local: editar un local no cambia los pedidos ya creados (intencional, para no mover recogidas en curso).
+- **Decisión pendiente:** ¿se quiere que el mapa de cobertura del admin muestre todos los locales y no solo el principal?
