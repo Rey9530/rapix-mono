@@ -24,21 +24,32 @@ interface Envio {
   plantilla: string;
 }
 
+interface Texto {
+  usuarioId: string | null;
+  titulo: string;
+  cuerpo: string;
+}
+
 describe('PedidoEventosManejador: avisos por cambio de estado', () => {
   let envios: Envio[];
+  let textos: Texto[];
+  let nombreCliente: string;
   let manejador: InstanceType<typeof PedidoEventosManejador>;
 
   beforeEach(() => {
     envios = [];
+    textos = [];
+    nombreCliente = 'Persona Ficticia';
     const notif = {
       enviarMulticanal: (
         usuarioId: string | null,
         canales: string[],
-        _titulo: string,
-        _cuerpo: string,
+        titulo: string,
+        cuerpo: string,
         datos: { plantillaClave: string },
       ) => {
         envios.push({ usuarioId, canales, plantilla: datos.plantillaClave });
+        textos.push({ usuarioId, titulo, cuerpo });
         return Promise.resolve();
       },
     } as unknown as NotificacionesServicio;
@@ -48,6 +59,7 @@ describe('PedidoEventosManejador: avisos por cambio de estado', () => {
           Promise.resolve({
             id: 'pedido-1',
             codigoSeguimiento: 'DEL-0000-00001',
+            nombreCliente,
             estado: 'ASIGNADO',
             motivoFallo: 'Nadie en casa',
             motivoCancelado: null,
@@ -129,6 +141,41 @@ describe('PedidoEventosManejador: avisos por cambio de estado', () => {
         usuarioId: ADMIN,
         canales: ['PUSH'],
         plantilla: 'PEDIDO_FALLIDO_ADMIN',
+      },
+    ]);
+  });
+
+  it('nombra el paquete por su destinatario en el aviso al vendedor', async () => {
+    await cambiar('EN_REPARTO', 'ENTREGADO');
+    expect(textos.filter((t) => t.usuarioId === VENDEDOR)).toEqual([
+      {
+        usuarioId: VENDEDOR,
+        titulo: 'Paquete entregado',
+        cuerpo: 'Tu paquete para Persona Ficticia ha sido entregado.',
+      },
+    ]);
+  });
+
+  it('sin nombre de destinatario usa el código de seguimiento', async () => {
+    nombreCliente = '   ';
+    await cambiar('EN_REPARTO', 'FALLIDO');
+    expect(textos.filter((t) => t.usuarioId === VENDEDOR)).toEqual([
+      {
+        usuarioId: VENDEDOR,
+        titulo: 'Entrega fallida',
+        cuerpo:
+          'No pudimos entregar tu paquete DEL-0000-00001. Motivo: Nadie en casa.',
+      },
+    ]);
+  });
+
+  it('a los administradores se les sigue nombrando el pedido por su código', async () => {
+    await cambiar('EN_REPARTO', 'FALLIDO');
+    expect(textos.filter((t) => t.usuarioId === ADMIN)).toEqual([
+      {
+        usuarioId: ADMIN,
+        titulo: 'Entrega fallida: DEL-0000-00001',
+        cuerpo: 'El pedido DEL-0000-00001 falló. Motivo: Nadie en casa.',
       },
     ]);
   });

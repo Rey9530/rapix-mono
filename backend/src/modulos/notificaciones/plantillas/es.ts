@@ -4,6 +4,10 @@
 //
 // Para añadir un idioma: replicar este archivo (`en.ts`, etc.) y
 // re-exportar desde `plantillas/index.ts`.
+//
+// En las plantillas `PEDIDO_*_VENDEDOR` de proceso, `{{1}}` NO es el código
+// de seguimiento sino la referencia del paquete que devuelve
+// `referenciaPaquete()` («para María López» o, sin nombre, el código).
 
 export interface Plantilla {
   titulo: string;
@@ -30,33 +34,32 @@ export const PLANTILLAS_ES = {
     cuerpo: 'Tienes un nuevo pedido asignado: {{1}}.',
   },
   PEDIDO_CLIENTE_RECHAZO_VENDEDOR: {
-    titulo: 'Cliente rechazó la entrega',
-    cuerpo:
-      'El cliente del pedido {{1}} no podrá recibir el envío. Motivo: {{2}}.',
+    titulo: 'El cliente no podrá recibir',
+    cuerpo: 'Tu paquete {{1}} no podrá ser recibido. Motivo: {{2}}.',
   },
   PEDIDO_EN_TRANSITO_CLIENTE: {
     titulo: 'Pedido {{1}} en tránsito',
     cuerpo: 'Tu pedido {{1}} va camino al punto de intercambio.',
   },
   PEDIDO_EN_REPARTO_VENDEDOR: {
-    titulo: 'Pedido {{1}} en reparto',
-    cuerpo: 'Un repartidor salió a entregar tu pedido {{1}}.',
+    titulo: 'Paquete en reparto',
+    cuerpo: 'Tu paquete {{1}} salió a reparto.',
   },
   PEDIDO_EN_REPARTO_CLIENTE: {
     titulo: 'Pedido {{1}} en reparto',
     cuerpo: 'El repartidor está en camino con tu pedido {{1}}.',
   },
   PEDIDO_ENTREGADO_VENDEDOR: {
-    titulo: 'Pedido {{1}} entregado',
-    cuerpo: 'Tu pedido {{1}} fue entregado correctamente.',
+    titulo: 'Paquete entregado',
+    cuerpo: 'Tu paquete {{1}} ha sido entregado.',
   },
   PEDIDO_ENTREGADO_CLIENTE: {
     titulo: 'Pedido {{1}} entregado',
     cuerpo: 'Tu paquete fue entregado. ¡Gracias por tu compra!',
   },
   PEDIDO_FALLIDO_VENDEDOR: {
-    titulo: 'Pedido {{1}} fallido',
-    cuerpo: 'No pudimos entregar el pedido {{1}}. Motivo: {{2}}.',
+    titulo: 'Entrega fallida',
+    cuerpo: 'No pudimos entregar tu paquete {{1}}. Motivo: {{2}}.',
   },
   PEDIDO_FALLIDO_CLIENTE: {
     titulo: 'No pudimos entregar tu pedido',
@@ -93,13 +96,13 @@ export const PLANTILLAS_ES = {
       'Tu pedido {{1}} llegó al punto de intercambio y será reenviado pronto.',
   },
   PEDIDO_DEVUELTO_VENDEDOR: {
-    titulo: 'Pedido {{1}} devuelto',
+    titulo: 'Paquete devuelto',
     cuerpo:
-      'El pedido {{1}} fue devuelto. Coordina la recepción con el repartidor.',
+      'Tu paquete {{1}} fue devuelto. Coordina la recepción con el repartidor.',
   },
   PEDIDO_REINTENTANDO_VENDEDOR: {
-    titulo: 'Reintentando entrega del pedido {{1}}',
-    cuerpo: 'El repartidor está reintentando entregar el pedido {{1}}.',
+    titulo: 'Reintentando entrega',
+    cuerpo: 'Estamos reintentando la entrega de tu paquete {{1}}.',
   },
   PEDIDO_REINTENTANDO_CLIENTE: {
     titulo: 'Reintentando tu entrega',

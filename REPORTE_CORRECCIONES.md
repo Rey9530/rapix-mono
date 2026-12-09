@@ -16,7 +16,7 @@ Rama: `feat/correcciones-dic-2026` (sin push, un commit por ítem). Todo se prob
 | A1 – Deshabilitar repartidores por zona para la asignación | Bug + mejora (solicitado el 8 dic) | ✅ Completado (requiere volver a guardar la zona tras desplegar) |
 | R3 – Un solo «Total a cobrar» | Mejora | ⏳ Pendiente |
 | C1 – Limitar notificaciones al vendedor | Mejora | ✅ Completado |
-| C2 – Nombre del destinatario en plantillas | Mejora | ⏳ Pendiente |
+| C2 – Nombre del destinatario en plantillas | Mejora | ✅ Completado |
 | C4 – Múltiples locales | Mejora | ⏳ Pendiente |
 | C5 – Aviso de cuenta bancaria | Mejora | ⏳ Pendiente |
 | R4 – «Voy en camino» / «Ya llegué» | Nueva | ⏳ Diseño pendiente de aprobación |
@@ -445,3 +445,39 @@ Ningún aviso de asignado, recogido, intercambio ni cancelado llegó al vendedor
 
 - La app del cliente no tiene ajustes de notificaciones por tipo; la política es fija en el backend.
 - No se probó la recepción real de un push (prohibido con esta copia). Si se quiere ver en un teléfono, hay que hacerlo con una cuenta y un dispositivo de prueba.
+
+---
+
+## C2 – Nombre del destinatario en las notificaciones al vendedor
+
+**Situación anterior**
+
+Todas las notificaciones de pedido identificaban el envío por el código de seguimiento («Pedido DEL-2026-00010 entregado»), que el vendedor no recuerda.
+
+**Cambios**
+
+| Aviso | Antes | Ahora (con nombre) |
+|---|---|---|
+| En reparto | «Pedido X en reparto – Un repartidor salió a entregar tu pedido X.» | «Paquete en reparto – Tu paquete para {nombre} salió a reparto.» |
+| Reintento | «Reintentando entrega del pedido X – …» | «Reintentando entrega – Estamos reintentando la entrega de tu paquete para {nombre}.» |
+| Entregado | «Pedido X entregado – Tu pedido X fue entregado correctamente.» | «Paquete entregado – Tu paquete para {nombre} ha sido entregado.» |
+| Fallido | «Pedido X fallido – No pudimos entregar el pedido X. Motivo: …» | «Entrega fallida – No pudimos entregar tu paquete para {nombre}. Motivo: …» |
+| Devuelto | «Pedido X devuelto – El pedido X fue devuelto. …» | «Paquete devuelto – Tu paquete para {nombre} fue devuelto. Coordina la recepción con el repartidor.» |
+| El cliente no podrá recibir | «Cliente rechazó la entrega – El cliente del pedido X no podrá recibir el envío. Motivo: …» | «El cliente no podrá recibir – Tu paquete para {nombre} no podrá ser recibido. Motivo: …» |
+
+- **Respaldo:** si el pedido no tiene un nombre utilizable (vacío, solo espacios, signos o números), el texto usa el código: «Tu paquete DEL-2026-00010 ha sido entregado.»
+- Un único ayudante (`backend/src/modulos/notificaciones/plantillas/referencia-paquete.ts`) resuelve la referencia, quita saltos de línea y recorta el nombre a 40 caracteres y los motivos libres a 120, para que un texto largo no rompa la notificación.
+- El código de seguimiento sigue viajando en los datos de la notificación: al tocarla, la app abre el detalle de ese pedido igual que antes.
+- Las notificaciones a **repartidores y administradores no cambian**: siguen usando el código, que es su identificador operativo.
+
+**Cómo se probó**
+
+- Recorrido por HTTP de tres pedidos de la tienda de prueba (destinatario ficticio «Cliente Prueba C1») con el backend en `dry-run`; textos leídos de la tabla de notificaciones: «Tu paquete para Cliente Prueba C1 salió a reparto.», «No pudimos entregar tu paquete para Cliente Prueba C1. Motivo: Nadie en casa (prueba).», «Estamos reintentando la entrega de tu paquete para Cliente Prueba C1.», «Tu paquete para Cliente Prueba C1 fue devuelto. …», «Tu paquete para Cliente Prueba C1 ha sido entregado.» (push y correo). 16 líneas `[DRY-RUN]`, 0 errores y Mailpit vacío.
+- En los 89 pedidos de la copia, todos tienen nombre de destinatario (entre 4 y 35 caracteres, sin saltos de línea), así que el respaldo por código no se dispara con los datos actuales; se cubre con pruebas unitarias.
+- 18 pruebas unitarias nuevas (ayudante, plantillas y manejador, incluido el respaldo por código); 69 en verde.
+
+**Pendiente / límites**
+
+- Si un vendedor tiene el mismo día dos paquetes para la misma persona, las dos notificaciones dirán lo mismo; se distinguen al tocarlas. Si se prefiere, se puede añadir el código entre paréntesis al final del texto.
+- El caso de respaldo (sin nombre) no se probó por HTTP porque la API no permite crear un pedido sin nombre de destinatario.
+- Los textos de WhatsApp al destinatario no son de este ítem; se redefinen en W1.

@@ -7,10 +7,15 @@ import { PedidoRepartidorReasignadoEvento } from '../../../eventos/pedido-repart
 import { PrismaServicio } from '../../../prisma/prisma.servicio.js';
 import { NotificacionesServicio } from '../notificaciones.servicio.js';
 import { ClavePlantilla, renderizarPlantilla } from '../plantillas/es.js';
+import {
+  detalleNotificacion,
+  referenciaPaquete,
+} from '../plantillas/referencia-paquete.js';
 
 interface PedidoConDestinatarios {
   id: string;
   codigoSeguimiento: string;
+  nombreCliente: string;
   estado: string;
   motivoFallo: string | null;
   motivoCancelado: string | null;
@@ -50,6 +55,11 @@ export class PedidoEventosManejador {
     if (!pedido) return;
     const cs = pedido.codigoSeguimiento;
     const datosPedido = { pedidoId: pedido.id, codigoSeguimiento: cs };
+    // Al vendedor se le nombra el paquete por su destinatario («para María
+    // López»); el código queda como respaldo. Repartidores y admins siguen
+    // viendo el código, que es su identificador operativo.
+    const paquete = referenciaPaquete(pedido);
+    const motivoFallo = detalleNotificacion(pedido.motivoFallo);
 
     // Nota: las notificaciones al CLIENTE FINAL por cambios de estado se
     // eliminaron deliberadamente. El unico contacto automatico al cliente es
@@ -87,7 +97,7 @@ export class PedidoEventosManejador {
           claveVendedor,
           pedido.vendedor.usuario.id,
           ['PUSH'],
-          [cs],
+          [paquete],
           datosPedido,
         );
         break;
@@ -98,7 +108,7 @@ export class PedidoEventosManejador {
           'PEDIDO_ENTREGADO_VENDEDOR',
           pedido.vendedor.usuario.id,
           ['PUSH', 'EMAIL'],
-          [cs],
+          [paquete],
           datosPedido,
         );
         // Sin notificacion al cliente (ni WhatsApp ni email).
@@ -109,13 +119,13 @@ export class PedidoEventosManejador {
           'PEDIDO_FALLIDO_VENDEDOR',
           pedido.vendedor.usuario.id,
           ['PUSH'],
-          [cs, pedido.motivoFallo ?? 'sin detalle'],
+          [paquete, motivoFallo],
           datosPedido,
         );
         await this.enviarAdmins(
           'PEDIDO_FALLIDO_ADMIN',
           ['PUSH'],
-          [cs, pedido.motivoFallo ?? 'sin detalle'],
+          [cs, motivoFallo],
           datosPedido,
         );
         break;
@@ -142,7 +152,7 @@ export class PedidoEventosManejador {
           'PEDIDO_DEVUELTO_VENDEDOR',
           pedido.vendedor.usuario.id,
           ['PUSH', 'EMAIL'],
-          [cs],
+          [paquete],
           datosPedido,
         );
         break;
@@ -248,6 +258,7 @@ export class PedidoEventosManejador {
       select: {
         id: true,
         codigoSeguimiento: true,
+        nombreCliente: true,
         estado: true,
         motivoFallo: true,
         motivoCancelado: true,

@@ -71,6 +71,8 @@ El vendedor solo recibe los avisos de proceso que le exigen saber o hacer algo. 
 | → `FALLIDO` | `PEDIDO_FALLIDO_VENDEDOR` | PUSH |
 | → `DEVUELTO` | `PEDIDO_DEVUELTO_VENDEDOR` | PUSH + EMAIL |
 
+**Texto.** En estas plantillas (y en `PEDIDO_CLIENTE_RECHAZO_VENDEDOR`) el paquete se nombra por su destinatario, no por el código: «Tu paquete para María López ha sido entregado». `{{1}}` lo resuelve `referenciaPaquete()` (`notificaciones/plantillas/referencia-paquete.ts`): devuelve «para {nombre}» o, si el pedido no tiene un nombre utilizable, el código de seguimiento («Tu paquete DEL-2026-00010 ha sido entregado»). El mismo archivo limpia saltos de línea y recorta el nombre (40 caracteres) y los motivos libres (120). El código de seguimiento viaja siempre en `datos.codigoSeguimiento` y `datos.pedidoId` para el enlace profundo. Los avisos a repartidores y administradores siguen usando el código.
+
 **No se le avisa** al crear, asignar (`ASIGNADO`), recoger (`RECOGIDO`), llegar al punto de intercambio (`EN_PUNTO_INTERCAMBIO`) ni cancelar (`CANCELADO`). Tampoco cuando el destinatario no responde a la confirmación de entrega o no se le pudo contactar: ese resultado queda en el pedido (`entregaConfirmada = false`, `notaRider`) para el repartidor y el admin. Se mantienen `PEDIDO_CLIENTE_RECHAZO_VENDEDOR` (el destinatario dijo que no podrá recibir) y `PEDIDO_RIDER_EN_TIENDA_VENDEDOR` (el repartidor avisa que está en el local), además de los avisos de cuenta (paquetes, depósitos, verificación de correo).
 
 > La columna «Cliente Final» de la matriz describe el diseño original. Hoy el único contacto automático con el destinatario es la conversación de confirmación de entrega (`ConfirmacionEntregaModulo`), que arranca en `RECOGIDO`.

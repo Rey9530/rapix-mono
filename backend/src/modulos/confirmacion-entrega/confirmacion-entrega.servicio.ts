@@ -13,6 +13,10 @@ import {
   ClavePlantilla,
   renderizarPlantilla,
 } from '../notificaciones/plantillas/es.js';
+import {
+  detalleNotificacion,
+  referenciaPaquete,
+} from '../notificaciones/plantillas/referencia-paquete.js';
 import { GoogleMapsServicio } from '../pedidos/google-maps.servicio.js';
 import { PedidosServicio } from '../pedidos/pedidos.servicio.js';
 import { WhatsappChatServicio } from '../whatsapp/servicios/whatsapp-chat.servicio.js';
@@ -1009,8 +1013,8 @@ export class ConfirmacionEntregaServicio {
       const cs = conv.pedido.codigoSeguimiento;
       const clave: ClavePlantilla = 'PEDIDO_CLIENTE_RECHAZO_VENDEDOR';
       const { titulo, cuerpo } = renderizarPlantilla(clave, [
-        cs,
-        conv.pedido.notaRider ?? 'sin detalle',
+        referenciaPaquete(conv.pedido),
+        detalleNotificacion(conv.pedido.notaRider),
       ]);
       await this.notif.enviar({
         usuarioId: conv.pedido.vendedor.usuario.id,
