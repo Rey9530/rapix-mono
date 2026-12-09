@@ -1,0 +1,60 @@
+# Stack AISLADO para probar contra una copia local del respaldo de producción.
+# Proyecto "rapix-dic": volúmenes y puertos propios, ligados solo a 127.0.0.1.
+# No toca contenedores ni volúmenes de otros proyectos.
+name: rapix-dic
+
+services:
+  postgres:
+    # Misma versión mayor que producción (16.x) con PostGIS, tiger y topology.
+    image: imresamu/postgis:16-3.4
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: rapix_dic
+    ports:
+      - "127.0.0.1:55442:5432"
+    volumes:
+      - pg_dic:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d rapix_dic"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:55389:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Buzón local: tercera barrera para el correo. Nada sale de aquí.
+  mailpit:
+    image: axllent/mailpit:latest
+    environment:
+      MP_MAX_MESSAGES: "10000"
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    ports:
+      - "127.0.0.1:51026:1025"
+      - "127.0.0.1:58026:8025"
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: rapixlocal
+      MINIO_ROOT_PASSWORD: rapix-secreto-local
+    ports:
+      # El emulador Android llega por "adb reverse tcp:59010 tcp:59010".
+      - "127.0.0.1:59010:9000"
+      - "127.0.0.1:59011:9001"
+    volumes:
+      - minio_dic:/data
+
+volumes:
+  pg_dic:
+  minio_dic:
