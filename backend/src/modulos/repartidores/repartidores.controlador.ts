@@ -17,6 +17,7 @@ import type { Usuario } from '../../generated/prisma/client.js';
 import { ActualizarDisponibilidadDto } from './dto/actualizar-disponibilidad.dto.js';
 import { ActualizarUbicacionDto } from './dto/actualizar-ubicacion.dto.js';
 import { AvisoLlegadaTiendaDto } from './dto/aviso-llegada-tienda.dto.js';
+import { AvisoRecogidaDto } from './dto/aviso-recogida.dto.js';
 import { RepartidoresServicio } from './repartidores.servicio.js';
 
 @ApiTags('Repartidores')
@@ -60,17 +61,33 @@ export class RepartidoresControlador {
 
   @Roles('REPARTIDOR')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
-  @Post('yo/aviso-llegada-tienda')
+  @Post('yo/aviso-recogida')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
-      'Notificar al vendedor (FCM) que el rider llegó a la tienda. No cambia estado del pedido.',
+      'Avisar al vendedor que el repartidor va en camino (EN_CAMINO) o que ya llegó al local (LLEGUE). Vale para todos los pedidos por recoger de esa parada; no cambia su estado.',
+  })
+  avisarRecogida(
+    @UsuarioActual() usuario: Usuario,
+    @Body() dto: AvisoRecogidaDto,
+  ) {
+    return this.servicio.avisarRecogida(usuario.id, dto);
+  }
+
+  @Roles('REPARTIDOR')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Post('yo/aviso-llegada-tienda')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    deprecated: true,
+    summary:
+      'Alias de `yo/aviso-recogida` con tipo LLEGUE, para versiones anteriores de la app del repartidor.',
   })
   avisarLlegadaTienda(
     @UsuarioActual() usuario: Usuario,
     @Body() dto: AvisoLlegadaTiendaDto,
   ) {
-    return this.servicio.avisarLlegadaTienda(usuario.id, dto);
+    return this.servicio.avisarRecogida(usuario.id, { ...dto, tipo: 'LLEGUE' });
   }
 
   // Listados del repartidor autenticado — reales a partir de Fase 3.

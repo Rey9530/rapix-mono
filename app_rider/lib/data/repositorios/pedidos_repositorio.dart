@@ -62,31 +62,42 @@ class PedidosRepositorio {
   Future<Pedido> recoger(String id, {double? lat, double? lng, String? notas}) =>
       _transicion(id, 'recoger', lat: lat, lng: lng, notas: notas);
 
-  /// Notifica al vendedor (vía FCM) que el rider ya está en la tienda.
-  /// No cambia el estado del pedido. Lanza `ExcepcionApi` si el backend rechaza.
-  Future<AvisoLlegadaTiendaResultado> avisarLlegadaTienda(
-    String pedidoId, {
+  /// Avisa al vendedor que el repartidor va en camino al local o que ya
+  /// llegó ([tipoApi]: `EN_CAMINO` | `LLEGUE`). Vale para todos los pedidos
+  /// por recoger de la parada de [pedidoId] y no cambia su estado.
+  ///
+  /// Lanza [ExcepcionLimiteAviso] si el servidor lo rechaza por el límite
+  /// contra repeticiones, y `ExcepcionApi` en los demás errores.
+  Future<AvisoRecogidaResultado> avisarRecogida(
+    String pedidoId,
+    String tipoApi, {
     double? lat,
     double? lng,
-    String? notas,
   }) async {
-    final body = <String, dynamic>{'pedidoId': pedidoId};
+    final body = <String, dynamic>{'pedidoId': pedidoId, 'tipo': tipoApi};
     if (lat != null) body['latitud'] = lat;
     if (lng != null) body['longitud'] = lng;
-    if (notas != null && notas.isNotEmpty) body['notas'] = notas;
     try {
       final r = await _dio.post<Map<String, dynamic>>(
-        '/repartidores/yo/aviso-llegada-tienda',
+        '/repartidores/yo/aviso-recogida',
         data: body,
       );
-      final data = r.data ?? const <String, dynamic>{};
-      return AvisoLlegadaTiendaResultado(
-        pedidoId: data['pedidoId'] as String? ?? pedidoId,
-        vendedorId: data['vendedorId'] as String?,
-        notificacionId: data['notificacionId'] as String?,
-        estadoNotificacion: data['estadoNotificacion'] as String?,
+      return AvisoRecogidaResultado.desdeJson(
+        r.data ?? const <String, dynamic>{},
       );
     } on DioException catch (e) {
+      final data = e.response?.data;
+      if (e.response?.statusCode == 429 &&
+          data is Map<String, dynamic> &&
+          data['codigo'] == 'AVISO_RECOGIDA_LIMITE') {
+        throw ExcepcionLimiteAviso(
+          data['mensaje'] as String? ?? 'Ya enviaste este aviso hace poco.',
+          agotadoHoy: data['motivo'] == 'MAXIMO_DIARIO',
+          reintentarEn: DateTime.tryParse(
+            data['reintentarEn'] as String? ?? '',
+          )?.toLocal(),
+        );
+      }
       throw _mapearError(e, 'No se pudo avisar al vendedor');
     }
   }
@@ -189,7 +200,8 @@ class PedidosRepositorio {
     String mensaje = mensajePorDefecto;
     String? codigoNegocio;
     if (data is Map<String, dynamic>) {
-      final m = data['message'];
+      // Los errores de negocio traen `mensaje`; los de validación, `message`.
+      final m = data['mensaje'] ?? data['message'];
       if (m is String) mensaje = m;
       if (m is List && m.isNotEmpty) mensaje = m.first.toString();
       if (data['codigo'] is String) codigoNegocio = data['codigo'] as String;
@@ -208,18 +220,47 @@ class ResultadoBulk {
   bool get todoOk => fallidos.isEmpty;
 }
 
-class AvisoLlegadaTiendaResultado {
-  final String pedidoId;
-  final String? vendedorId;
-  final String? notificacionId;
-  final String? estadoNotificacion;
+/// Respuesta de `POST /repartidores/yo/aviso-recogida`.
+class AvisoRecogidaResultado {
+  /// Paquetes de la parada a los que se aplicó el aviso.
+  final int pedidos;
 
-  const AvisoLlegadaTiendaResultado({
-    required this.pedidoId,
-    this.vendedorId,
-    this.notificacionId,
-    this.estadoNotificacion,
+  /// Cuándo podrá repetirse; `null` si ya no quedan avisos hoy.
+  final DateTime? proximoPermitidoEn;
+
+  /// Avisos que quedan hoy; `null` si ese tipo de aviso no tiene tope.
+  final int? restantesHoy;
+
+  const AvisoRecogidaResultado({
+    required this.pedidos,
+    this.proximoPermitidoEn,
+    this.restantesHoy,
   });
+
+  factory AvisoRecogidaResultado.desdeJson(Map<String, dynamic> json) =>
+      AvisoRecogidaResultado(
+        pedidos: (json['pedidos'] as num?)?.toInt() ?? 1,
+        proximoPermitidoEn: DateTime.tryParse(
+          json['proximoPermitidoEn'] as String? ?? '',
+        )?.toLocal(),
+        restantesHoy: (json['restantesHoy'] as num?)?.toInt(),
+      );
+}
+
+/// El servidor rechazó un aviso de recogida por el límite contra
+/// repeticiones (`429 AVISO_RECOGIDA_LIMITE`).
+class ExcepcionLimiteAviso extends ExcepcionApi {
+  /// Ya se alcanzó el tope de avisos del día para esa parada.
+  final bool agotadoHoy;
+
+  /// Cuándo podrá intentarse de nuevo; `null` si [agotadoHoy].
+  final DateTime? reintentarEn;
+
+  const ExcepcionLimiteAviso(
+    super.mensaje, {
+    required this.agotadoHoy,
+    this.reintentarEn,
+  }) : super(codigoHttp: 429, codigoNegocio: 'AVISO_RECOGIDA_LIMITE');
 }
 
 class FalloBulk {

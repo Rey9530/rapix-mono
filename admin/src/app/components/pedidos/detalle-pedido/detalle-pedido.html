@@ -253,7 +253,11 @@
               <ul class="list-unstyled timeline">
                 @for (ev of p.eventos; track ev.id) {
                   <li class="mb-3">
-                    <strong>{{ ev.estado }}</strong>
+                    @if (ev.tipo) {
+                      <strong>{{ etiquetaTipoEvento[ev.tipo] }}</strong>
+                    } @else {
+                      <strong>{{ ev.estado }}</strong>
+                    }
                     <div class="small text-muted">
                       {{ ev.creadoEn | date: "dd/MM/yyyy, h:mm a" }}
                     </div>

@@ -222,6 +222,29 @@ class EventoPedido {
   final String? estadoNuevo;
   final String? notas;
 
+  /// El evento es un aviso del repartidor («voy en camino» / «ya llegué») y
+  /// no un cambio de estado del pedido.
+  bool get esAvisoDelRepartidor =>
+      tipo == 'AVISO_EN_CAMINO' || tipo == 'AVISO_LLEGADA';
+
+  /// Título del evento en el historial.
+  String get titulo => switch (tipo) {
+    'AVISO_EN_CAMINO' => 'El repartidor va en camino a tu local',
+    'AVISO_LLEGADA' => 'El repartidor llegó a tu local',
+    _ => (estadoNuevo ?? tipo).replaceAll('_', ' '),
+  };
+
+  /// Notas a mostrar bajo el título. En un aviso el título ya dice lo que
+  /// pasó, así que solo se muestra la nota que haya escrito el repartidor.
+  String? get notasVisibles {
+    final texto = notas?.trim();
+    if (texto == null || texto.isEmpty) return null;
+    if (!esAvisoDelRepartidor) return texto;
+    const marca = ' Nota: ';
+    final posicion = texto.indexOf(marca);
+    return posicion < 0 ? null : texto.substring(posicion + marca.length);
+  }
+
   factory EventoPedido.desdeJson(Map<String, dynamic> json) {
     final estado = json['estado'] as String?;
     return EventoPedido(

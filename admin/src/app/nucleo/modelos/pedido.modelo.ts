@@ -60,10 +60,20 @@ export interface Pedido {
   actualizadoEn: string;
 }
 
+/** Entradas del historial que no son un cambio de estado. */
+export type TipoEventoPedido = "AVISO_EN_CAMINO" | "AVISO_LLEGADA";
+
+export const ETIQUETA_TIPO_EVENTO: Record<TipoEventoPedido, string> = {
+  AVISO_EN_CAMINO: "Aviso: el repartidor va en camino al local",
+  AVISO_LLEGADA: "Aviso: el repartidor llegó al local",
+};
+
 export interface EventoPedido {
   id: string;
   pedidoId: string;
   estado: EstadoPedido;
+  /** Nulo en los cambios de estado; con valor en los avisos del repartidor. */
+  tipo?: TipoEventoPedido | null;
   actorId?: string | null;
   latitud?: number | null;
   longitud?: number | null;

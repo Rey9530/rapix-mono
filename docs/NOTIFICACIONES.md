@@ -44,7 +44,8 @@ Update notificaciones.estado = ENVIADO | FALLIDO
 |--------|----------|------------|---------------|-------|
 | `PEDIDO_CREADO` | EMAIL | — | WHATSAPP (link seguimiento) | — |
 | `PEDIDO_ASIGNADO` | — | PUSH | — | — |
-| `PEDIDO_RIDER_EN_TIENDA` | PUSH | — | — | — |
+| `PEDIDO_RIDER_EN_CAMINO` («Voy en camino») | PUSH | — | — | — |
+| `PEDIDO_RIDER_EN_TIENDA` («Ya llegué», alarma) | PUSH | — | — | — |
 | `PEDIDO_RECOGIDO` | — | — | WHATSAPP + PUSH | — |
 | `PEDIDO_EN_TRANSITO` | — | — | PUSH/WHATSAPP | — |
 | `PEDIDO_EN_PUNTO_INTERCAMBIO` | — | — | — | — |
@@ -73,7 +74,7 @@ El vendedor solo recibe los avisos de proceso que le exigen saber o hacer algo. 
 
 **Texto.** En estas plantillas (y en `PEDIDO_CLIENTE_RECHAZO_VENDEDOR`) el paquete se nombra por su destinatario, no por el código: «Tu paquete para María López ha sido entregado». `{{1}}` lo resuelve `referenciaPaquete()` (`notificaciones/plantillas/referencia-paquete.ts`): devuelve «para {nombre}» o, si el pedido no tiene un nombre utilizable, el código de seguimiento («Tu paquete DEL-2026-00010 ha sido entregado»). El mismo archivo limpia saltos de línea y recorta el nombre (40 caracteres) y los motivos libres (120). El código de seguimiento viaja siempre en `datos.codigoSeguimiento` y `datos.pedidoId` para el enlace profundo. Los avisos a repartidores y administradores siguen usando el código.
 
-**No se le avisa** al crear, asignar (`ASIGNADO`), recoger (`RECOGIDO`), llegar al punto de intercambio (`EN_PUNTO_INTERCAMBIO`) ni cancelar (`CANCELADO`). Tampoco cuando el destinatario no responde a la confirmación de entrega o no se le pudo contactar: ese resultado queda en el pedido (`entregaConfirmada = false`, `notaRider`) para el repartidor y el admin. Se mantienen `PEDIDO_CLIENTE_RECHAZO_VENDEDOR` (el destinatario dijo que no podrá recibir) y `PEDIDO_RIDER_EN_TIENDA_VENDEDOR` (el repartidor avisa que está en el local), además de los avisos de cuenta (paquetes, depósitos, verificación de correo).
+**No se le avisa** al crear, asignar (`ASIGNADO`), recoger (`RECOGIDO`), llegar al punto de intercambio (`EN_PUNTO_INTERCAMBIO`) ni cancelar (`CANCELADO`). Tampoco cuando el destinatario no responde a la confirmación de entrega o no se le pudo contactar: ese resultado queda en el pedido (`entregaConfirmada = false`, `notaRider`) para el repartidor y el admin. Se mantienen `PEDIDO_CLIENTE_RECHAZO_VENDEDOR` (el destinatario dijo que no podrá recibir) y los dos **avisos de recogida** del repartidor, que el vendedor recibe porque se pidieron expresamente: `PEDIDO_RIDER_EN_CAMINO_VENDEDOR` («Voy en camino», push normal) y `PEDIDO_RIDER_EN_TIENDA_VENDEDOR` («Ya llegué», push de alarma: canal de Android `rapix_llegada_repartidor` con sonido propio y volumen de alarma, y alerta a pantalla completa si la app está abierta). Tienen su propio límite contra repeticiones (30 min; 3 min y máximo 3 al día por parada) y no consumen la cuota de 20 notificaciones por hora. Detalle en `POST /repartidores/yo/aviso-recogida`. Se mantienen también los avisos de cuenta (paquetes, depósitos, verificación de correo).
 
 > La columna «Cliente Final» de la matriz describe el diseño original. Hoy el único contacto automático con el destinatario es la conversación de confirmación de entrega (`ConfirmacionEntregaModulo`), que arranca en `RECOGIDO`.
 

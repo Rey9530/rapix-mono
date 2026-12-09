@@ -11,6 +11,7 @@ import '../autenticacion/autenticacion_controlador.dart';
 import '../paquetes/paquetes_controlador.dart';
 import '../perfil/cuentas_bancarias/cuentas_bancarias_controlador.dart';
 import 'aviso_cuenta_bancaria.dart';
+import 'consejo_aviso_llegada.dart';
 
 class _MetricasInicio {
   const _MetricasInicio({
@@ -101,6 +102,7 @@ class InicioPantalla extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
             children: [
               const AvisoCuentaBancaria(),
+              const ConsejoAvisoLlegada(),
               const _HeroNuevoPedido(),
               const SizedBox(height: 12),
               const _SaldoStrip(),

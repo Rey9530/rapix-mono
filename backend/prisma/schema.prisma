@@ -52,6 +52,15 @@ enum EstadoPedido {
   DEVUELTO
 }
 
+/// Entradas del historial de un pedido que NO son un cambio de estado.
+/// Un `EventoPedido` sin `tipo` es una transición de estado normal.
+enum TipoEventoPedido {
+  /// El repartidor avisó al vendedor que va hacia el local.
+  AVISO_EN_CAMINO
+  /// El repartidor avisó que ya llegó al local y espera afuera.
+  AVISO_LLEGADA
+}
+
 enum MetodoPago {
   CONTRA_ENTREGA
   PREPAGADO
@@ -543,6 +552,9 @@ model EventoPedido {
   id       String       @id @default(uuid())
   pedidoId String
   estado   EstadoPedido
+  /// Nulo en los cambios de estado. En un aviso, `estado` conserva el estado
+  /// que tenía el pedido en ese momento (el aviso no lo cambia).
+  tipo     TipoEventoPedido?
   actorId  String?
   latitud  Float?
   longitud Float?
@@ -552,6 +564,7 @@ model EventoPedido {
   pedido Pedido @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
 
   @@index([pedidoId, creadoEn])
+  @@index([actorId, tipo, creadoEn])
   @@map("eventos_pedido")
 }
 

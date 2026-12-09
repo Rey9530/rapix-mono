@@ -6,7 +6,7 @@ import 'widgets/vista_mapa_recogidas.dart';
 
 /// Pantalla de recogidas. Hospeda un `TabBar` con dos pestañas:
 /// 1. "Listado": contenido idéntico al histórico (agrupado por tienda,
-///    botón "Avísale que estoy aquí", navegación al detalle).
+///    botones «Voy en camino» y «Ya llegué», navegación al detalle).
 /// 2. "Ruta": mapa con la ruta óptima (vecino más cercano) hacia las
 ///    tiendas pendientes, con navegación por GPS y avance automático al
 ///    entrar en el radio de geofencing de cada tienda.

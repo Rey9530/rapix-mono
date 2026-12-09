@@ -12,6 +12,7 @@ class AlmacenamientoSeguro {
   static const _claveUsuario = 'usuario_json';
   static const _claveTema = 'tema_app';
   static const _claveTokenFcm = 'token_fcm';
+  static const _claveConsejoAvisoLlegada = 'consejo_aviso_llegada_visto';
 
   Future<void> guardarTokens({
     required String tokenAcceso,
@@ -40,6 +41,14 @@ class AlmacenamientoSeguro {
   Future<String?> tokenFcm() => _almacen.read(key: _claveTokenFcm);
 
   Future<void> eliminarTokenFcm() => _almacen.delete(key: _claveTokenFcm);
+
+  /// El consejo del aviso de llegada se muestra una vez por teléfono: la
+  /// marca no se borra al cerrar sesión.
+  Future<bool> consejoAvisoLlegadaVisto() async =>
+      await _almacen.read(key: _claveConsejoAvisoLlegada) == '1';
+
+  Future<void> marcarConsejoAvisoLlegadaVisto() =>
+      _almacen.write(key: _claveConsejoAvisoLlegada, value: '1');
 
   Future<void> limpiar() async {
     await _almacen.delete(key: _claveTokenAcceso);

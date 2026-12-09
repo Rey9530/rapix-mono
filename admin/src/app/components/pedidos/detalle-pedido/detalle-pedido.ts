@@ -5,7 +5,10 @@ import { ActivatedRoute, RouterModule } from "@angular/router";
 import { NgbModal } from "@ng-bootstrap/ng-bootstrap";
 
 import { PedidosServicio } from "../../../nucleo/datos/pedidos.servicio";
-import { PedidoDetalle } from "../../../nucleo/modelos/pedido.modelo";
+import {
+  ETIQUETA_TIPO_EVENTO,
+  PedidoDetalle,
+} from "../../../nucleo/modelos/pedido.modelo";
 import { ImagenPedidoModal } from "./imagen-pedido.modal";
 import { MapaPedidoModal } from "./mapa-pedido.modal";
 import { PedidoFormularioModal } from "./pedido-formulario.modal";
@@ -21,6 +24,7 @@ export class DetallePedido implements OnInit {
   private readonly servicio = inject(PedidosServicio);
   private readonly modalServicio = inject(NgbModal);
 
+  readonly etiquetaTipoEvento = ETIQUETA_TIPO_EVENTO;
   readonly cargando = signal(true);
   readonly pedido = signal<PedidoDetalle | null>(null);
   readonly error = signal<string | null>(null);

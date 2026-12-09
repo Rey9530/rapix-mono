@@ -19,7 +19,7 @@ Rama: `feat/correcciones-dic-2026` (sin push, un commit por ítem). Todo se prob
 | C2 – Nombre del destinatario en plantillas | Mejora | ✅ Completado |
 | C4 – Múltiples locales | Mejora | ✅ Completado (ver notas de despliegue y puntos impactados) |
 | C5 – Aviso de cuenta bancaria | Mejora | ✅ Completado |
-| R4 – «Voy en camino» / «Ya llegué» | Nueva | ⏳ Diseño presentado en `docs/DISENOS_FASE_4.md`, pendiente de aprobación |
+| R4 – «Voy en camino» / «Ya llegué» | Nueva | ✅ Hecho. Falta solo la prueba con push real (requiere tu autorización) |
 | C6 – Escanear viñeta | Nueva | ⏳ Diseño presentado en `docs/DISENOS_FASE_4.md`, pendiente de aprobación |
 | W1 – Coordinación por WhatsApp Cloud API | Nueva | ⏳ Diseño, prerrequisitos y plantillas en `docs/DISENOS_FASE_4.md`, pendiente de aprobación |
 
@@ -646,6 +646,81 @@ Capturas (fuera de git, solo con datos de prueba): `entorno-local/generado/captu
 
 ---
 
+## R4 – «Voy en camino» y «Ya llegué» (app del repartidor → vendedor)
+
+Diseño aprobado el 9 dic 2026 (`docs/DISENOS_FASE_4.md`, nivel de alarma **A + B**, límites 30 min / 3 min y máximo 3).
+
+**Situación anterior**
+
+Un solo botón «Avísale que estoy aquí» que enviaba una notificación normal (mismo canal y sonido que todas). El único freno contra repeticiones estaba en la app del repartidor (5 min, en memoria). El aviso no quedaba en el historial del paquete.
+
+**Qué se hizo**
+
+*Backend*
+
+- `POST /repartidores/yo/aviso-recogida` `{ pedidoId, tipo: EN_CAMINO | LLEGUE }`. Vale para toda la **parada** (los pedidos por recoger de ese repartidor en el mismo vendedor y local): una sola notificación y un evento por paquete. No cambia el estado de ningún pedido. El endpoint anterior (`aviso-llegada-tienda`) queda como alias de `LLEGUE`.
+- **Límite contra repeticiones en el servidor**, por repartidor y parada (`avisos-recogida.ts`): «Voy en camino» una vez cada 30 min; «Ya llegué» mínimo 3 min entre avisos y máximo 3 al día. Rechazo con `429 AVISO_RECOGIDA_LIMITE`, con el mensaje para el repartidor y la hora a la que puede reintentar. Un candado por parada evita que dos toques simultáneos se salten el límite.
+- **Historial:** `EventoPedido` gana el campo opcional `tipo` (`AVISO_EN_CAMINO` | `AVISO_LLEGADA`), con hora, repartidor y ubicación. Migración `20261209100000_agregar_tipo_a_evento_pedido` (solo añade una columna y un índice). El seguimiento público del destinatario no muestra estos avisos.
+- **Textos:** «Tu repartidor va en camino — {repartidor} va en camino a tu local por 3 paquetes.» y «Tu repartidor ya llegó — {repartidor} ya llegó a tu local y te espera afuera por 3 paquetes.» Con varios locales dice cuál.
+- **Alarma:** el aviso «Ya llegué» sale por un canal de Android propio (`rapix_llegada_repartidor`) con su sonido. `mensaje-push.ts` construye el push; el envío sigue pasando por la compuerta de salida.
+- Estos dos avisos no consumen la cuota de 20 notificaciones por hora del vendedor (ya tienen su límite), para que la alarma nunca se descarte.
+
+*App del repartidor*
+
+- Dos botones por parada: **«Voy en camino»** y **«Ya llegué»** (este, relleno, porque hace sonar la alarma). Tras avisar, el botón muestra cuánto falta para poder repetirlo («Avisado · 28 min») o «Sin avisos hoy». El mensaje de confirmación dice cuántos avisos quedan.
+- El límite lo decide el servidor; la app solo recuerda su respuesta para la cuenta atrás.
+- De paso: los errores de negocio del backend (`mensaje`) ahora se muestran tal cual; antes la app solo leía `message` y enseñaba un texto genérico.
+
+*App del vendedor*
+
+- **Canal «Llegada del repartidor»**: importancia máxima, sonido propio de 25 s y **volumen de alarma**. Con la app cerrada o en segundo plano, el sistema muestra el push directamente en ese canal.
+- **Con la app abierta:** alerta a pantalla completa «Tu repartidor ya llegó», con sonido y vibración que se repiten hasta pulsar **«Enterado»** (o «Ver pedido»).
+- **Perfil → «Aviso de llegada»:** explica el aviso, permite **probar la alarma** (al instante o en 10 s, para probarla con el teléfono bloqueado), abre los ajustes del sistema de ese aviso y avisa en rojo si las notificaciones de Rapix están desactivadas.
+- **Consejo, una sola vez, en el inicio:** «Sonará como una alarma. Para que suene siempre, permite Rapix en No molestar y pruébalo en tu teléfono».
+- **Historial del pedido:** «El repartidor va en camino a tu local» / «El repartidor llegó a tu local».
+- El sonido es síntesis propia (sin material de terceros); se regenera con `app_clientes/herramientas/generar_sonido_llegada.py`.
+
+*Admin:* la línea de tiempo del pedido muestra los avisos con su etiqueta («Aviso: el repartidor llegó al local»).
+
+*C1:* estos dos avisos son los únicos avisos de recogida que recibe el vendedor; sustituyen al de «rider en tienda» (`docs/NOTIFICACIONES.md`).
+
+**Cómo se probó** (sin enviar ningún push real)
+
+| Prueba | Resultado |
+|---|---|
+| Backend: `yarn test` | 112 pruebas en 11 archivos, todas pasan (18 nuevas: regla de límites y construcción del push) |
+| HTTP contra el backend local: `entorno-local/scripts/probar-avisos-recogida.py` | **50 comprobaciones, todas pasan**: guardias (`401`, `403`, `400`, `404`, `409`); «Voy en camino» (2 paquetes de la parada, evento por paquete con el mismo instante y ubicación, texto, sin canal de alarma, `429` al repetir, otra parada sí, repetir a los 31 min); «Ya llegué» (canal de alarma, `429` a los 0 min, 2.º y 3.º aviso, 4.º → `MAXIMO_DIARIO`); alias antiguo; **6 peticiones simultáneas → solo pasa una**; con la cuota de 20/h agotada el aviso sale y no consume cuota; historial con `tipo`; el seguimiento público no los muestra. La prueba borra sus datos |
+| Bloqueo de envíos | Cada aviso deja una línea `[DRY-RUN] canal=PUSH … plantilla=PEDIDO_RIDER_EN_CAMINO_VENDEDOR / PEDIDO_RIDER_EN_TIENDA_VENDEDOR — NO enviado`; la guardia de red no registró intentos de salida |
+| App del repartidor: `flutter analyze` y `flutter test` | Sin incidencias; 99 pruebas (14 nuevas) |
+| App del vendedor: `flutter test` | 102 pruebas pasan (9 nuevas); `flutter analyze` con las 9 incidencias que ya había |
+| Emulador, app del repartidor (parada de la tienda de prueba, 2 paquetes) | «Voy en camino» → botón «Avisado · 30 min»; «Ya llegué» → «Avisado · 3 min» y «Le avisamos a Tienda de Prueba que ya llegaste. Te quedan 2 avisos hoy.» En la base: 2 eventos `AVISO_EN_CAMINO` y 2 `AVISO_LLEGADA` con ubicación |
+| Emulador, app del vendedor: canal | `dumpsys notification`: canal `rapix_llegada_repartidor`, importancia 5 (máxima), sonido `android.resource://com.rapixapp/raw/llegada_repartidor`, patrón de vibración propio |
+| Emulador, app del vendedor: «Probar alarma ahora» | Alerta a pantalla completa; notificación con `flags=INSISTENT`; el sistema reproduce con `usage=USAGE_ALARM` (`dumpsys audio`: reproductor `state:started`). «Enterado» → 0 notificaciones y 0 reproductores |
+| Emulador, app del vendedor: «Probar en 10 segundos» con la app en segundo plano | Aviso emergente sobre la pantalla de inicio del teléfono y sonido de alarma; al volver a la app, la alerta sigue hasta «Enterado» |
+| Emulador, app del vendedor: permiso de notificaciones retirado | La pantalla «Aviso de llegada» muestra el aviso rojo «Las notificaciones de Rapix están desactivadas…» con «Activar notificaciones» |
+| Emulador, app del vendedor: historial del pedido de prueba | «El repartidor va en camino a tu local» y «El repartidor llegó a tu local», con su hora |
+| Admin | Compila (`ng serve` regeneró sin errores). No se revisó en el navegador |
+
+Capturas (fuera de git): `entorno-local/generado/capturas/r4-01-consejo-inicio-s.jpg`, `r4-02-alerta-pantalla-completa-s.jpg`, `r4-03-alarma-en-segundo-plano-s.jpg`, `r4-06-cliente-historial-s.jpg`, `r4-07-notificaciones-desactivadas-s.jpg`.
+
+**Pendiente / límites (importante)**
+
+- **No se probó ningún push real.** Lo verificado es todo lo que no necesita FCM: el backend arma el push con el canal correcto, y la app crea el canal y reacciona como si llegara. Falta la prueba de extremo a extremo (repartidor pulsa → suena el teléfono del vendedor), que requiere tu autorización y un proyecto Firebase de pruebas con destino solo en un teléfono o emulador de prueba.
+- **No se oyó el sonido:** en el emulador se comprobó que el sistema lo reproduce por el flujo de alarma, no cómo suena. Conviene escucharlo con «Probar alarma» en un teléfono real y, si no convence, cambiar el archivo (hay que crear un canal con otro id: Android no deja cambiar el sonido de un canal existente).
+- **Silencio y «No molestar» dependen del fabricante.** Con volumen de alarma suele sonar aunque el teléfono esté en vibración, pero no está garantizado; «No molestar» lo silencia salvo que el usuario permita Rapix o las alarmas. Hay que probar en 2 o 3 teléfonos reales. Para eso está la pantalla «Aviso de llegada».
+- **iOS:** sin cambios nativos. Los push de iOS de esta app siguen sin configurar (hallazgo ya anotado); cuando se configuren, falta incluir el sonido en el proyecto de iOS. En iOS el aviso no suena con el interruptor de silencio.
+- Si el vendedor tiene las notificaciones desactivadas o cerró la app a la fuerza, el aviso puede no sonar. La app lo advierte en «Aviso de llegada», no en el inicio.
+- La cuenta atrás de los botones vive en memoria: si el repartidor reinicia la app, el botón vuelve a verse disponible y, al pulsarlo, el servidor responde con el tiempo que falta (el límite real nunca se pierde).
+- «Ya llegué» no pide confirmación antes de enviar (se priorizó la rapidez); el límite del servidor acota un toque accidental.
+- Con la alerta a pantalla completa abierta, el botón «atrás» de Android actúa sobre la pantalla que queda debajo; la alerta solo se cierra con sus botones.
+
+**Notas de despliegue**
+
+- Migración aditiva, se aplica sola con `prisma migrate deploy`.
+- Orden recomendado: backend → app del vendedor → app del repartidor. Una app del vendedor anterior recibe «Ya llegué» como notificación normal; una app del repartidor anterior sigue funcionando con el alias (queda sujeta al límite nuevo).
+
+---
+
 ## Decisiones pendientes
 
 | Ítem | Decisión |
@@ -655,7 +730,8 @@ Capturas (fuera de git, solo con datos de prueba): `entorno-local/generado/captu
 | A1 | Si la marca «Primario» debe dar prioridad en la asignación automática |
 | C2 | Si se quiere añadir el código de seguimiento al final de los avisos al vendedor |
 | C4 | Si el mapa de cobertura del admin debe mostrar todos los locales |
-| R4, C6, W1 | Aprobación de cada diseño y las preguntas que cierran cada uno en `docs/DISENOS_FASE_4.md` |
+| R4 | Autorizar una prueba con push real (proyecto Firebase de pruebas y un teléfono de prueba) y escuchar el sonido de la alarma en un teléfono real |
+| C6, W1 | Aprobación de cada diseño y las preguntas que cierran cada uno en `docs/DISENOS_FASE_4.md` |
 
 ---
 

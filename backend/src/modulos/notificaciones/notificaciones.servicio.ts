@@ -27,6 +27,12 @@ export interface ParamsEnviarNotificacion {
   cuerpo: string;
   datos?: Record<string, unknown> | null;
   destino?: string | null;
+  /**
+   * No cuenta para la cuota de `NOTIFICACIONES_LIMITE_HORA` ni se descarta
+   * por ella. Solo para avisos que ya tienen su propio límite contra
+   * repeticiones (los avisos de recogida del repartidor).
+   */
+  omitirCuota?: boolean;
 }
 
 @Injectable()
@@ -54,7 +60,10 @@ export class NotificacionesServicio {
    * Nunca lanza: los errores quedan capturados en `mensajeError`.
    */
   async enviar(params: ParamsEnviarNotificacion): Promise<Notificacion> {
-    if (!(await this.intentarConsumirCuota(params.usuarioId))) {
+    if (
+      !params.omitirCuota &&
+      !(await this.intentarConsumirCuota(params.usuarioId))
+    ) {
       this.logger.warn(
         `Notificación descartada por rate limit (usuario ${params.usuarioId ?? 'anon'}).`,
       );

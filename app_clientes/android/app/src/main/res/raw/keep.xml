@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El sonido del aviso «el repartidor ya llegó» solo se referencia por nombre
+     (canal de notificaciones y push de FCM): sin esto, la reducción de
+     recursos de la compilación de publicación lo eliminaría. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@raw/llegada_repartidor" />

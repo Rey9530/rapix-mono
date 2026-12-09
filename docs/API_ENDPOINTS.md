@@ -381,6 +381,8 @@ Cambia a `ENTREGADO`.
 ```
 
 ### `GET /pedidos/:id/eventos` 🔒
+Cada evento trae `tipo`: `null` en los cambios de estado y `AVISO_EN_CAMINO` / `AVISO_LLEGADA` en los avisos del repartidor al vendedor (ver `POST /repartidores/yo/aviso-recogida`); en un aviso, `estado` es el que tenía el pedido en ese momento. El seguimiento público (`GET /pedidos/seguimiento/:codigo`) **no** incluye los avisos.
+
 Timeline completo del pedido.
 
 ---
@@ -406,36 +408,56 @@ Actualiza ubicación (se llama cada N segundos).
 { "latitud": 14.62, "longitud": -90.51 }
 ```
 
-### `POST /repartidores/yo/aviso-llegada-tienda` 🔒 `REPARTIDOR`
-Notifica al vendedor (canal PUSH/FCM) que el rider ya está en el local. **No cambia el estado del pedido**: es un "aviso lateral" previo a la transición `ASIGNADO → RECOGIDO`. El pedido debe estar en estado `ASIGNADO` y asignado al repartidor autenticado. Throttle: 30 req/min por usuario.
+### `POST /repartidores/yo/aviso-recogida` 🔒 `REPARTIDOR`
+Aviso del repartidor al vendedor antes de recoger en un local. **No cambia el estado de ningún pedido.**
 
-Mensaje genérico enviado al vendedor (no incluye el código del pedido):
-- **Título**: `Tu rider está en el local`
-- **Cuerpo**: `El rider {nombreCompleto} ya está en el local por los paquetes.` Si el vendedor tiene varios locales activos, dice a cuál llegó: `… ya está en tu local «Sucursal Norte» por los paquetes.` Los datos del push incluyen `localId` y `nombreLocal`.
+| `tipo` | Botón en la app | Qué recibe el vendedor |
+|---|---|---|
+| `EN_CAMINO` | «Voy en camino» | Push normal: **Tu repartidor va en camino** — `{repartidor} va en camino a tu local por 3 paquetes.` |
+| `LLEGUE` | «Ya llegué» | Push de **alarma**: **Tu repartidor ya llegó** — `{repartidor} ya llegó a tu local y te espera afuera por 3 paquetes.` |
+
+- Vale para toda la **parada**: los pedidos `ASIGNADO` de ese repartidor en el mismo vendedor y local que `pedidoId` (lo que la app agrupa en la lista de recogidas). Se envía **una sola notificación** y queda **un evento por paquete** en su historial (`EventoPedido.tipo` = `AVISO_EN_CAMINO` | `AVISO_LLEGADA`, con hora, repartidor y ubicación).
+- Si el vendedor tiene varios locales activos, el texto dice cuál: `… a tu local «Sucursal Norte» …`. Los datos del push incluyen `tipo` (`RIDER_EN_CAMINO` | `RIDER_EN_TIENDA`), `cantidadPaquetes`, `localId` y `nombreLocal`.
+- El aviso `LLEGUE` lleva además `canalAndroid: "rapix_llegada_repartidor"` y `sonido: "llegada_repartidor"`: el push sale por un canal de Android con sonido largo propio y volumen de alarma, y la app del vendedor lo muestra a pantalla completa si está abierta. Una versión anterior de la app lo recibe como notificación normal.
+- **Límite contra repeticiones** (en servidor, por repartidor y parada): `EN_CAMINO` una vez cada 30 min; `LLEGUE` mínimo 3 min entre avisos y máximo 3 por día (hora de El Salvador). Estos avisos **no cuentan** para la cuota general de 20 notificaciones por hora del destinatario.
+- Throttle de la ruta: 30 req/min.
 
 ```json
 {
   "pedidoId": "f4b7e3a1-2c4d-4e6f-8a9b-1c2d3e4f5a6b",
+  "tipo": "LLEGUE",
   "latitud": 13.6929,
   "longitud": -89.2182,
   "notas": "Estoy en la entrada"
 }
 ```
+`latitud`, `longitud` y `notas` son opcionales.
+
 **Errores**:
+- `400` — `tipo` ausente o distinto de `EN_CAMINO` / `LLEGUE`; `pedidoId` no es UUID.
 - `404 PEDIDO_NO_ENCONTRADO` — pedidoId inexistente.
 - `403 PEDIDO_NO_ASIGNADO_A_ESTE_RIDER` — el pedido está asignado a otro rider.
 - `409 PEDIDO_ESTADO_INVALIDO` — el pedido no está en `ASIGNADO`.
-- `429` — throttle excedido (anti-spam).
+- `429 AVISO_RECOGIDA_LIMITE` — límite contra repeticiones. Incluye `mensaje` (para mostrar al repartidor), `motivo` (`ESPERA` | `MAXIMO_DIARIO`) y `reintentarEn` (ISO; `null` si ya no quedan avisos hoy).
+- `429` (sin `codigo`) — throttle de la ruta excedido.
 
 **Response** `200`:
 ```json
 {
+  "tipo": "LLEGUE",
   "pedidoId": "f4b7e3a1-2c4d-4e6f-8a9b-1c2d3e4f5a6b",
   "vendedorId": "uuid",
+  "pedidos": 3,
   "notificacionId": "uuid",
-  "estadoNotificacion": "ENVIADO"
+  "estadoNotificacion": "ENVIADO",
+  "proximoPermitidoEn": "2026-12-09T16:03:00.000Z",
+  "restantesHoy": 2
 }
 ```
+`pedidos` son los paquetes de la parada. `proximoPermitidoEn` es `null` si ya no quedan avisos hoy; `restantesHoy` es `null` si ese tipo no tiene tope diario (`EN_CAMINO`).
+
+#### `POST /repartidores/yo/aviso-llegada-tienda` (obsoleto)
+Alias de `aviso-recogida` con `tipo: "LLEGUE"` (mismo cuerpo sin `tipo`, mismos límites y respuesta). Se conserva para versiones anteriores de la app del repartidor.
 
 ### `PATCH /repartidores/yo/disponibilidad` 🔒 `REPARTIDOR`
 ```json

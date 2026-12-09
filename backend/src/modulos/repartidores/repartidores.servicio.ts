@@ -2,13 +2,22 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { PerfilRepartidor } from '../../generated/prisma/client.js';
 import { PrismaServicio } from '../../prisma/prisma.servicio.js';
-import { limiteRecogidasProgramadas } from '../../comun/utiles/fechas.js';
+import {
+  limiteRecogidasProgramadas,
+  rangoDelDiaElSalvador,
+} from '../../comun/utiles/fechas.js';
+import {
+  CANAL_ANDROID_LLEGADA_REPARTIDOR,
+  SONIDO_LLEGADA_REPARTIDOR,
+} from '../notificaciones/canales/mensaje-push.js';
 import { NotificacionesServicio } from '../notificaciones/notificaciones.servicio.js';
 import {
   ClavePlantilla,
@@ -16,7 +25,15 @@ import {
 } from '../notificaciones/plantillas/es.js';
 import { conTotalesDeCobro } from '../pedidos/cobros-pedido.js';
 import { ActualizarUbicacionDto } from './dto/actualizar-ubicacion.dto.js';
-import { AvisoLlegadaTiendaDto } from './dto/aviso-llegada-tienda.dto.js';
+import {
+  LIMITES_AVISO_RECOGIDA,
+  NOTA_EVENTO_DE_AVISO,
+  TIPO_EVENTO_DE_AVISO,
+  cantidadDePaquetes,
+  evaluarLimiteAviso,
+  mensajeLimiteAviso,
+} from './avisos-recogida.js';
+import { AvisoRecogidaDto } from './dto/aviso-recogida.dto.js';
 import { CrearPerfilRepartidorDto } from './dto/crear-perfil-repartidor.dto.js';
 
 export const EVENTO_UBICACION = 'repartidor.ubicacion_actualizada';
@@ -333,12 +350,16 @@ export class RepartidoresServicio {
   }
 
   /**
-   * Notifica al vendedor (canal PUSH/FCM) que el repartidor llegó a la tienda
-   * por un pedido. No cambia el estado del pedido: es un "aviso lateral" previo
-   * a la transición ASIGNADO → RECOGIDO. Idempotencia anti-spam se delega al
-   * @Throttle del controlador y al bloqueo temporal del lado cliente.
+   * Aviso del repartidor al vendedor antes de recoger en un local: «Voy en
+   * camino» (`EN_CAMINO`) o «Ya llegué» (`LLEGUE`, que suena como alarma en la
+   * app del vendedor). No cambia el estado de ningún pedido.
+   *
+   * Vale para toda la **parada**: los pedidos por recoger de ese repartidor
+   * en el mismo vendedor y local. Envía una sola notificación y deja un evento
+   * en el historial de cada paquete. El límite contra repeticiones se aplica
+   * aquí, por repartidor y parada (regla en `avisos-recogida.ts`).
    */
-  async avisarLlegadaTienda(usuarioId: string, dto: AvisoLlegadaTiendaDto) {
+  async avisarRecogida(usuarioId: string, dto: AvisoRecogidaDto) {
     const perfil = await this.perfilDeUsuario(usuarioId);
     const [pedido, perfilConUsuario] = await Promise.all([
       this.prisma.pedido.findUnique({
@@ -348,6 +369,8 @@ export class RepartidoresServicio {
           codigoSeguimiento: true,
           estado: true,
           repartidorRecogidaId: true,
+          vendedorId: true,
+          localId: true,
           local: { select: { id: true, nombre: true } },
           vendedor: {
             select: {
@@ -378,24 +401,112 @@ export class RepartidoresServicio {
       });
     }
 
-    const nombreRider = perfilConUsuario?.usuario.nombreCompleto ?? 'repartidor';
-    const clave: ClavePlantilla = 'PEDIDO_RIDER_EN_TIENDA_VENDEDOR';
-    // Con varios locales el vendedor necesita saber a cuál llegó el rider.
+    const ahora = new Date();
+    const { inicio: inicioDelDia } = rangoDelDiaElSalvador(ahora);
+    const esperaMs = LIMITES_AVISO_RECOGIDA[dto.tipo].esperaMinutos * 60_000;
+    // Hacen falta los avisos de hoy (tope diario) y los de la última ventana
+    // de espera, aunque sean de ayer (aviso cerca de la medianoche).
+    const desde = new Date(
+      Math.min(inicioDelDia.getTime(), ahora.getTime() - esperaMs),
+    );
+    const tipoEvento = TIPO_EVENTO_DE_AVISO[dto.tipo];
+    const parada = { vendedorId: pedido.vendedorId, localId: pedido.localId };
+    const finVentana = limiteRecogidasProgramadas(DIAS_ANTICIPACION_RECOGIDA);
+    const notas = dto.notas
+      ? `${NOTA_EVENTO_DE_AVISO[dto.tipo]} Nota: ${dto.notas}`
+      : NOTA_EVENTO_DE_AVISO[dto.tipo];
+
+    const { cantidad, limite } = await this.prisma.$transaction(async (tx) => {
+      // Serializa los avisos de un repartidor a una misma parada: dos toques
+      // simultáneos no pueden saltarse el límite.
+      const candado = `aviso-recogida:${perfil.id}:${parada.vendedorId}:${parada.localId ?? '-'}:${dto.tipo}`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${candado}))`;
+
+      // Un aviso deja un evento por paquete, todos con el mismo instante:
+      // los instantes distintos son los avisos enviados.
+      const previos = await tx.eventoPedido.findMany({
+        where: {
+          tipo: tipoEvento,
+          actorId: usuarioId,
+          creadoEn: { gte: desde },
+          pedido: parada,
+        },
+        select: { creadoEn: true },
+        distinct: ['creadoEn'],
+      });
+      const limite = evaluarLimiteAviso(
+        dto.tipo,
+        previos.map((evento) => evento.creadoEn),
+        ahora,
+        inicioDelDia,
+      );
+      if (!limite.permitido) {
+        throw new HttpException(
+          {
+            codigo: 'AVISO_RECOGIDA_LIMITE',
+            mensaje: mensajeLimiteAviso(dto.tipo, limite, ahora),
+            tipo: dto.tipo,
+            motivo: limite.motivo,
+            reintentarEn: limite.reintentarEn,
+          },
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+
+      // La parada: lo que el repartidor ve agrupado en su lista de recogidas.
+      const pedidosDeLaParada = await tx.pedido.findMany({
+        where: {
+          repartidorRecogidaId: perfil.id,
+          estado: 'ASIGNADO',
+          ...parada,
+          OR: [{ programadoPara: { lte: finVentana } }, { id: pedido.id }],
+        },
+        select: { id: true },
+      });
+      await tx.eventoPedido.createMany({
+        data: pedidosDeLaParada.map((p) => ({
+          pedidoId: p.id,
+          estado: 'ASIGNADO' as const,
+          tipo: tipoEvento,
+          actorId: usuarioId,
+          latitud: dto.latitud ?? null,
+          longitud: dto.longitud ?? null,
+          notas,
+          creadoEn: ahora,
+        })),
+      });
+      return { cantidad: pedidosDeLaParada.length, limite };
+    });
+
+    const esLlegada = dto.tipo === 'LLEGUE';
+    const nombreRider =
+      perfilConUsuario?.usuario.nombreCompleto ?? 'Tu repartidor';
+    const clave: ClavePlantilla = esLlegada
+      ? 'PEDIDO_RIDER_EN_TIENDA_VENDEDOR'
+      : 'PEDIDO_RIDER_EN_CAMINO_VENDEDOR';
+    // Con varios locales el vendedor necesita saber de cuál se trata.
     const lugar =
       pedido.local && pedido.vendedor._count.locales > 1
         ? `tu local «${pedido.local.nombre}»`
-        : 'el local';
-    const { titulo, cuerpo } = renderizarPlantilla(clave, [nombreRider, lugar]);
+        : 'tu local';
+    const { titulo, cuerpo } = renderizarPlantilla(clave, [
+      nombreRider,
+      lugar,
+      cantidadDePaquetes(cantidad),
+    ]);
     const notificacion = await this.notif.enviar({
       usuarioId: pedido.vendedor.usuario.id,
       canal: 'PUSH',
       titulo,
       cuerpo,
+      // Ya tiene su propio límite: la alarma no debe perderse por la cuota.
+      omitirCuota: true,
       datos: {
         plantillaClave: clave,
         pedidoId: pedido.id,
         codigoSeguimiento: pedido.codigoSeguimiento,
-        tipo: 'RIDER_EN_TIENDA',
+        tipo: esLlegada ? 'RIDER_EN_TIENDA' : 'RIDER_EN_CAMINO',
+        cantidadPaquetes: cantidad,
         repartidorId: perfil.id,
         repartidorNombre: nombreRider,
         ...(pedido.local
@@ -404,14 +515,25 @@ export class RepartidoresServicio {
         ...(dto.latitud != null ? { latitud: dto.latitud } : {}),
         ...(dto.longitud != null ? { longitud: dto.longitud } : {}),
         ...(dto.notas ? { notas: dto.notas } : {}),
+        // «Ya llegué» suena como alarma: canal de Android y sonido propios.
+        ...(esLlegada
+          ? {
+              canalAndroid: CANAL_ANDROID_LLEGADA_REPARTIDOR,
+              sonido: SONIDO_LLEGADA_REPARTIDOR,
+            }
+          : {}),
       },
     });
 
     return {
+      tipo: dto.tipo,
       pedidoId: pedido.id,
       vendedorId: pedido.vendedor.id,
+      pedidos: cantidad,
       notificacionId: notificacion.id,
       estadoNotificacion: notificacion.estado,
+      proximoPermitidoEn: limite.proximoPermitidoEn,
+      restantesHoy: limite.restantesHoy,
     };
   }
 }

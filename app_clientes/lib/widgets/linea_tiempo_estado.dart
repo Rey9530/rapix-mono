@@ -90,7 +90,7 @@ class _Hito extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    (evento.estadoNuevo ?? evento.tipo).replaceAll('_', ' '),
+                    evento.titulo,
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
                   const SizedBox(height: 2),
@@ -98,9 +98,9 @@ class _Hito extends StatelessWidget {
                     fechaHoraNegocio(evento.creadoEn),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
-                  if (evento.notas != null && evento.notas!.isNotEmpty) ...[
+                  if (evento.notasVisibles != null) ...[
                     const SizedBox(height: 4),
-                    Text(evento.notas!),
+                    Text(evento.notasVisibles!),
                   ],
                 ],
               ),

@@ -8,6 +8,8 @@ País: El Salvador (+503, UTC-6), como en el resto del proyecto.
 
 ## R4 – «Voy en camino» y «Ya llegué» en la app del repartidor
 
+> **Estado:** aprobado e implementado el 9 dic 2026 (nivel A + B, límites propuestos). Resultado, pruebas y pendientes en `REPORTE_CORRECCIONES.md`, sección R4.
+
 ### Qué hay hoy
 
 - La lista de recogidas ya agrupa por tienda + local y tiene un botón «Avísale que estoy aquí» (`POST /repartidores/yo/aviso-llegada-tienda`).

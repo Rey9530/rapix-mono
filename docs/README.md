@@ -106,6 +106,8 @@ Este glosario es la **fuente de verdad** para traducciones del dominio. Cualquie
 | ExchangePoint | PuntoIntercambio |
 | Order | Pedido |
 | OrderEvent | EventoPedido |
+| OrderEventType | TipoEventoPedido (`AVISO_EN_CAMINO`, `AVISO_LLEGADA`) |
+| Pickup notice (on my way / arrived) | Aviso de recogida (`EN_CAMINO`, `LLEGUE`) |
 | PrepaidPackage | PaqueteRecargado |
 | PricingRule | ReglaTarifa |
 | FinancialClosure | CierreFinanciero |

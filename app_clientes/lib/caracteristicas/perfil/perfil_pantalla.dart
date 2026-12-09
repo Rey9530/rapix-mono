@@ -9,6 +9,7 @@ import '../../nucleo/tema/tokens_rapix.dart';
 import '../../nucleo/util/fechas.dart';
 import '../autenticacion/autenticacion_controlador.dart';
 import 'cuentas_bancarias/cuentas_bancarias_controlador.dart';
+import 'aviso_llegada_pantalla.dart';
 import 'locales/locales_controlador.dart';
 
 class PerfilPantalla extends ConsumerWidget {
@@ -634,6 +635,13 @@ class _ListaAccesos extends ConsumerWidget {
           titulo: 'Datos bancarios',
           subtituloBuilder: (ctx, ref) => _resumenCuentasBancarias(ref),
           onTap: (ctx) => ctx.push('/perfil/cuentas-bancarias'),
+        ),
+      if (esVendedor)
+        _AccesoItem(
+          icono: Icons.notifications_active_outlined,
+          titulo: 'Aviso de llegada',
+          subtitulo: 'Suena cuando el repartidor ya está afuera',
+          onTap: (ctx) => ctx.push(rutaAvisoLlegada),
         ),
       _AccesoItem(
         icono: Icons.notifications_outlined,

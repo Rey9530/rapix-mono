@@ -25,10 +25,17 @@ export const PLANTILLAS_ES = {
     cuerpo:
       'Hemos recibido tu pedido {{1}}. Te avisaremos cuando esté en camino.',
   },
+  // Avisos del repartidor antes de recoger. {{1}}: nombre del repartidor ·
+  // {{2}}: «tu local», o «tu local "Nombre"» si el vendedor tiene varios ·
+  // {{3}}: «1 paquete» / «3 paquetes».
+  PEDIDO_RIDER_EN_CAMINO_VENDEDOR: {
+    titulo: 'Tu repartidor va en camino',
+    cuerpo: '{{1}} va en camino a {{2}} por {{3}}.',
+  },
+  // Este es el que suena como alarma en la app del vendedor.
   PEDIDO_RIDER_EN_TIENDA_VENDEDOR: {
-    titulo: 'Tu rider está en el local',
-    // {{2}}: «el local», o «tu local "Nombre"» si el vendedor tiene varios.
-    cuerpo: 'El rider {{1}} ya está en {{2}} por los paquetes.',
+    titulo: 'Tu repartidor ya llegó',
+    cuerpo: '{{1}} ya llegó a {{2}} y te espera afuera por {{3}}.',
   },
   PEDIDO_ASIGNADO_REPARTIDOR: {
     titulo: 'Nuevo pedido para recoger',

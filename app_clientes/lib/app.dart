@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'nucleo/enrutador/enrutador_app.dart';
 import 'nucleo/tema/proveedor_tema.dart';
 import 'nucleo/tema/tema_app.dart';
+import 'widgets/alerta_llegada_superpuesta.dart';
 
 class AppClientes extends ConsumerWidget {
   const AppClientes({super.key});
@@ -20,6 +21,9 @@ class AppClientes extends ConsumerWidget {
       themeMode: modoTema,
       debugShowCheckedModeBanner: false,
       routerConfig: enrutador,
+      // Por encima de todas las pantallas: la alerta «el repartidor ya llegó».
+      builder: (context, child) =>
+          AlertaLlegadaSuperpuesta(child: child ?? const SizedBox.shrink()),
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,

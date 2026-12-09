@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
@@ -6,12 +8,14 @@ import 'package:go_router/go_router.dart';
 import '../../../core/network/excepciones_api.dart';
 import '../../../core/proveedores_globales.dart';
 import '../../../data/modelos/pedido.dart';
+import '../../../data/repositorios/pedidos_repositorio.dart';
 import '../../../widgets/boton_con_carga.dart';
 import '../../../widgets/tarjeta_pedido.dart';
 import '../../rutas/aviso_ruta.dart';
 import '../../rutas/proveedor_ruta.dart';
 import '../../rutas/ruta_del_dia.dart';
 import '../agrupacion_recogidas.dart';
+import '../avisos_recogida.dart';
 import '../proveedor_recogidas.dart';
 
 /// Contenido del tab "Listado": los pedidos por recoger agrupados por tienda
@@ -129,8 +133,8 @@ class _GrupoVendedor extends ConsumerStatefulWidget {
   /// [GrupoTiendaLocal.subtitulo]).
   final String? subtitulo;
 
-  /// Clave tienda + local de la parada: el enfriamiento del aviso va por
-  /// parada, no por vendedor, porque cada local se avisa por separado.
+  /// Clave tienda + local de la parada: los avisos van por parada, no por
+  /// vendedor, porque cada local se avisa por separado.
   final String claveParada;
   final String? vendedorId;
   final List<Pedido> pedidos;
@@ -152,15 +156,45 @@ class _GrupoVendedor extends ConsumerStatefulWidget {
 }
 
 class _GrupoVendedorEstado extends ConsumerState<_GrupoVendedor> {
-  bool _enviando = false;
+  /// Aviso que se está enviando ahora, si hay alguno.
+  TipoAvisoRecogida? _enviando;
+
+  /// Refresca la cuenta atrás de los botones mientras haya una espera activa.
+  Timer? _reloj;
+
+  @override
+  void dispose() {
+    _reloj?.cancel();
+    super.dispose();
+  }
+
+  void _asegurarReloj(bool hayEspera) {
+    if (!hayEspera) {
+      _reloj?.cancel();
+      _reloj = null;
+      return;
+    }
+    _reloj ??= Timer.periodic(const Duration(seconds: 5), (_) {
+      if (mounted) setState(() {});
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final avisos = ref.watch(avisosEnviadosPorVendedor);
-    final enCooldown = vendedorEnCooldown(avisos, widget.claveParada);
-    final primerPedido = widget.pedidos.first;
-    final puedeAvisar = primerPedido.estado == EstadoPedido.ASIGNADO;
+    final avisos = ref.watch(avisosRecogidaProveedor);
+    final ahora = DateTime.now();
+    final estadoEnCamino =
+        avisos[claveAviso(widget.claveParada, TipoAvisoRecogida.enCamino)];
+    final estadoLlegue =
+        avisos[claveAviso(widget.claveParada, TipoAvisoRecogida.llegue)];
+    final puedeAvisar = widget.pedidos.any(
+      (p) => p.estado == EstadoPedido.ASIGNADO,
+    );
+    _asegurarReloj(
+      estadoEnCamino?.faltan(ahora) != null ||
+          estadoLlegue?.faltan(ahora) != null,
+    );
 
     return Theme(
       data: theme.copyWith(dividerColor: Colors.transparent),
@@ -190,24 +224,24 @@ class _GrupoVendedorEstado extends ConsumerState<_GrupoVendedor> {
             child: Row(
               children: [
                 Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: (_enviando || enCooldown || !puedeAvisar)
-                        ? null
-                        : () => _avisarLlegada(),
-                    icon: Icon(
-                      enCooldown ? Icons.check_circle : Icons.storefront,
-                      size: 18,
-                    ),
-                    label: Text(
-                      enCooldown
-                          ? 'Aviso enviado'
-                          : 'Avísale que estoy aquí',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(44),
-                    ),
+                  child: _BotonAviso(
+                    tipo: TipoAvisoRecogida.enCamino,
+                    estado: estadoEnCamino,
+                    ahora: ahora,
+                    habilitado: puedeAvisar && _enviando == null,
+                    enviando: _enviando == TipoAvisoRecogida.enCamino,
+                    alPulsar: () => _avisar(TipoAvisoRecogida.enCamino),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _BotonAviso(
+                    tipo: TipoAvisoRecogida.llegue,
+                    estado: estadoLlegue,
+                    ahora: ahora,
+                    habilitado: puedeAvisar && _enviando == null,
+                    enviando: _enviando == TipoAvisoRecogida.llegue,
+                    alPulsar: () => _avisar(TipoAvisoRecogida.llegue),
                   ),
                 ),
               ],
@@ -224,12 +258,22 @@ class _GrupoVendedorEstado extends ConsumerState<_GrupoVendedor> {
     );
   }
 
-  Future<void> _avisarLlegada() async {
+  void _recordar(TipoAvisoRecogida tipo, EstadoAvisoParada estado) {
+    final actuales = ref.read(avisosRecogidaProveedor);
+    ref.read(avisosRecogidaProveedor.notifier).state = {
+      ...actuales,
+      claveAviso(widget.claveParada, tipo): estado,
+    };
+  }
+
+  Future<void> _avisar(TipoAvisoRecogida tipo) async {
     final messenger = ScaffoldMessenger.of(context);
     final repo = ref.read(pedidosRepositorioProveedor);
-    final primerPedido = widget.pedidos.first;
+    final pedido = widget.pedidos.firstWhere(
+      (p) => p.estado == EstadoPedido.ASIGNADO,
+    );
 
-    setState(() => _enviando = true);
+    setState(() => _enviando = tipo);
     try {
       Position? pos;
       try {
@@ -237,21 +281,45 @@ class _GrupoVendedorEstado extends ConsumerState<_GrupoVendedor> {
       } catch (_) {
         // continúa sin geo
       }
-      await repo.avisarLlegadaTienda(
-        primerPedido.id,
+      final resultado = await repo.avisarRecogida(
+        pedido.id,
+        tipo.valorApi,
         lat: pos?.latitude,
         lng: pos?.longitude,
       );
-      final actuales = ref.read(avisosEnviadosPorVendedor);
-      ref.read(avisosEnviadosPorVendedor.notifier).state = {
-        ...actuales,
-        widget.claveParada: DateTime.now(),
-      };
+      _recordar(
+        tipo,
+        EstadoAvisoParada(
+          proximoPermitidoEn: resultado.proximoPermitidoEn,
+          agotadoEl: resultado.restantesHoy == 0 ? DateTime.now() : null,
+        ),
+      );
       if (!mounted) return;
       messenger.showSnackBar(
         SnackBar(
-          content: Text('Aviso enviado a ${widget.nombre}'),
+          content: Text(
+            mensajeAvisoEnviado(
+              tipo,
+              widget.nombre,
+              restantesHoy: resultado.restantesHoy,
+            ),
+          ),
           backgroundColor: Colors.green,
+        ),
+      );
+    } on ExcepcionLimiteAviso catch (e) {
+      // El servidor manda: se recuerda su respuesta para la cuenta atrás.
+      _recordar(
+        tipo,
+        EstadoAvisoParada(
+          proximoPermitidoEn: e.reintentarEn,
+          agotadoEl: e.agotadoHoy ? DateTime.now() : null,
+        ),
+      );
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(e.mensaje),
+          backgroundColor: Colors.orange.shade800,
         ),
       );
     } on ExcepcionApi catch (e) {
@@ -262,7 +330,7 @@ class _GrupoVendedorEstado extends ConsumerState<_GrupoVendedor> {
         ),
       );
     } finally {
-      if (mounted) setState(() => _enviando = false);
+      if (mounted) setState(() => _enviando = null);
     }
   }
 
@@ -278,5 +346,70 @@ class _GrupoVendedorEstado extends ConsumerState<_GrupoVendedor> {
     return Geolocator.getCurrentPosition(
       locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
     );
+  }
+}
+
+/// Botón de un aviso de la parada. «Ya llegué» va relleno porque es el que
+/// hace sonar la alarma del vendedor; «Voy en camino», con borde.
+class _BotonAviso extends StatelessWidget {
+  final TipoAvisoRecogida tipo;
+  final EstadoAvisoParada? estado;
+  final DateTime ahora;
+  final bool habilitado;
+  final bool enviando;
+  final VoidCallback alPulsar;
+
+  const _BotonAviso({
+    required this.tipo,
+    required this.estado,
+    required this.ahora,
+    required this.habilitado,
+    required this.enviando,
+    required this.alPulsar,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final disponible = estado?.disponible(ahora) ?? true;
+    final esLlegada = tipo == TipoAvisoRecogida.llegue;
+    final icono = enviando
+        ? const SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
+        : Icon(
+            !disponible
+                ? Icons.check_circle
+                : esLlegada
+                ? Icons.notifications_active
+                : Icons.near_me,
+            size: 18,
+          );
+    final etiqueta = Text(
+      etiquetaBotonAviso(tipo, estado, ahora),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+    final alPresionar = habilitado && disponible ? alPulsar : null;
+    const tamano = Size.fromHeight(44);
+    const relleno = EdgeInsets.symmetric(horizontal: 8);
+
+    return esLlegada
+        ? FilledButton.icon(
+            onPressed: alPresionar,
+            icon: icono,
+            label: etiqueta,
+            style: FilledButton.styleFrom(minimumSize: tamano, padding: relleno),
+          )
+        : OutlinedButton.icon(
+            onPressed: alPresionar,
+            icon: icono,
+            label: etiqueta,
+            style: OutlinedButton.styleFrom(
+              minimumSize: tamano,
+              padding: relleno,
+            ),
+          );
   }
 }

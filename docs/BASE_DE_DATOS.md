@@ -71,6 +71,12 @@ enum EstadoPedido {
   DEVUELTO                // Devuelto al vendedor
 }
 
+// Entradas del historial que NO son un cambio de estado (EventoPedido.tipo).
+enum TipoEventoPedido {
+  AVISO_EN_CAMINO   // el repartidor avisó al vendedor que va hacia el local
+  AVISO_LLEGADA     // el repartidor avisó que ya llegó al local y espera afuera
+}
+
 enum MetodoPago {
   CONTRA_ENTREGA
   PREPAGADO
@@ -381,6 +387,7 @@ model EventoPedido {
   id         String       @id @default(uuid())
   pedidoId   String
   estado     EstadoPedido
+  tipo       TipoEventoPedido? // null = cambio de estado; AVISO_EN_CAMINO | AVISO_LLEGADA = aviso del repartidor al vendedor (no cambia el estado)
   actorId    String?      // usuarioId que generó el evento
   latitud    Float?
   longitud   Float?
@@ -390,6 +397,7 @@ model EventoPedido {
   pedido Pedido @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
 
   @@index([pedidoId, creadoEn])
+  @@index([actorId, tipo, creadoEn])
   @@map("eventos_pedido")
 }
 
@@ -573,6 +581,7 @@ Zona ─N PuntoIntercambio (opcional)
 | `pedidos` | `(localId)` | Pedidos por local (agrupar recogidas, bloquear borrado) |
 | `locales` | `(vendedorId, activo)` | Locales activos de un vendedor |
 | `eventos_pedido` | `(pedidoId, creadoEn)` | Timeline del pedido |
+| `eventos_pedido` | `(actorId, tipo, creadoEn)` | Límite contra repeticiones de los avisos de recogida |
 | `zonas` | `polygon` (GIST) | Resolución `ST_Contains` por punto |
 | `cierres_financieros` | `(repartidorId, fechaCierre)` UNIQUE | 1 cierre por día por repartidor |
 | `users` | `(role, status)` | Filtros del admin |

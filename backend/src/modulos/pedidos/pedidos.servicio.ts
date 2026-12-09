@@ -947,6 +947,9 @@ export class PedidosServicio {
       where: { codigoSeguimiento: codigo },
       include: {
         eventos: {
+          // Solo cambios de estado: los avisos del repartidor al vendedor
+          // (`tipo` no nulo) no son asunto del destinatario.
+          where: { tipo: null },
           orderBy: [{ creadoEn: 'asc' }, { id: 'asc' }],
           select: { estado: true, creadoEn: true },
         },

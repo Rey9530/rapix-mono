@@ -8,6 +8,7 @@ import {
   ContextoEnvio,
   referenciaDeNotificacion,
 } from './canal.adaptador.js';
+import { construirMensajePush } from './mensaje-push.js';
 
 @Injectable()
 export class PushAdaptador implements CanalAdaptador, OnModuleInit {
@@ -76,16 +77,9 @@ export class PushAdaptador implements CanalAdaptador, OnModuleInit {
       throw new Error('PUSH_SIN_TOKENS_ACTIVOS');
     }
 
-    const datos = aplanarDatos(notificacion.datos);
     const respuesta = await this.app.messaging().sendEachForMulticast({
       tokens: tokens.map((t) => t.token),
-      notification: {
-        title: notificacion.titulo,
-        body: notificacion.cuerpo,
-      },
-      data: datos,
-      android: { priority: 'high' },
-      apns: { headers: { 'apns-priority': '10' } },
+      ...construirMensajePush(notificacion),
     });
 
     // Marcar tokens inválidos como inactivos.
@@ -116,14 +110,4 @@ export class PushAdaptador implements CanalAdaptador, OnModuleInit {
       );
     }
   }
-}
-
-function aplanarDatos(datos: unknown): Record<string, string> {
-  if (datos === null || datos === undefined || typeof datos !== 'object')
-    return {};
-  const salida: Record<string, string> = {};
-  for (const [k, v] of Object.entries(datos as Record<string, unknown>)) {
-    salida[k] = typeof v === 'string' ? v : JSON.stringify(v);
-  }
-  return salida;
 }
