@@ -18,7 +18,7 @@ Rama: `feat/correcciones-dic-2026` (sin push, un commit por ítem). Todo se prob
 | C1 – Limitar notificaciones al vendedor | Mejora | ✅ Completado |
 | C2 – Nombre del destinatario en plantillas | Mejora | ✅ Completado |
 | C4 – Múltiples locales | Mejora | ⏳ Pendiente |
-| C5 – Aviso de cuenta bancaria | Mejora | ⏳ Pendiente |
+| C5 – Aviso de cuenta bancaria | Mejora | ✅ Completado |
 | R4 – «Voy en camino» / «Ya llegué» | Nueva | ⏳ Diseño pendiente de aprobación |
 | C6 – Escanear viñeta | Nueva | ⏳ Diseño pendiente de aprobación |
 | W1 – Coordinación por WhatsApp Cloud API | Nueva | ⏳ Diseño pendiente de aprobación |
@@ -481,3 +481,34 @@ Todas las notificaciones de pedido identificaban el envío por el código de seg
 - Si un vendedor tiene el mismo día dos paquetes para la misma persona, las dos notificaciones dirán lo mismo; se distinguen al tocarlas. Si se prefiere, se puede añadir el código entre paréntesis al final del texto.
 - El caso de respaldo (sin nombre) no se probó por HTTP porque la API no permite crear un pedido sin nombre de destinatario.
 - Los textos de WhatsApp al destinatario no son de este ítem; se redefinen en W1.
+
+---
+
+## C5 – Aviso de cuenta bancaria pendiente en el inicio
+
+**Situación anterior**
+
+Un vendedor sin cuenta bancaria no recibía ninguna señal en la app: solo lo descubría entrando a *Perfil → Cuentas bancarias*. En la copia de producción, **36 de 58 vendedores no tienen ninguna cuenta bancaria activa**.
+
+**Cambios (app_clientes)**
+
+- Nuevo aviso ámbar en lo más alto del inicio, encima de «Nuevo pedido»: **«Agrega tu cuenta bancaria – Sin una cuenta registrada no podemos depositarte lo que cobramos por tus entregas.»**, con el botón **«Agregar cuenta bancaria»** que abre directamente el formulario de nueva cuenta (`lib/caracteristicas/inicio/aviso_cuenta_bancaria.dart`).
+- Solo aparece cuando el backend confirma que el vendedor no tiene cuentas. Mientras carga o si la consulta falla no muestra nada (no da falsas alarmas).
+- Desaparece solo al guardar la cuenta, y se vuelve a comprobar al deslizar para refrescar el inicio.
+- Sin cambios en el backend: usa el `GET /usuarios/yo/cuentas-bancarias` que ya existía.
+
+**Cómo se probó**
+
+| Prueba | Resultado |
+|---|---|
+| Emulador, tienda de prueba sin cuentas | El aviso aparece arriba del inicio (`c5-01-inicio-sin-cuenta`) |
+| Pulsar «Agregar cuenta bancaria» | Abre «Nueva cuenta» |
+| Guardar una cuenta ficticia | Vuelve al inicio y el aviso ya no está (`c5-02-inicio-con-cuenta`) |
+| Pruebas de widget (6 nuevas) | Sin cuentas se muestra; con cuenta, cargando o con error no; el botón navega; desaparece al registrar |
+
+`flutter analyze` sin incidencias nuevas; 80 pruebas en verde en la app del cliente.
+
+**Pendiente / límites**
+
+- El aviso no se puede descartar: permanece hasta que exista una cuenta. Es intencional (sin cuenta no hay depósito).
+- El backend sigue permitiendo crear pedidos contra entrega sin cuenta bancaria; el aviso informa, no bloquea.

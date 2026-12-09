@@ -9,6 +9,8 @@ import '../../nucleo/tema/tokens_rapix.dart';
 import '../../nucleo/util/fechas.dart';
 import '../autenticacion/autenticacion_controlador.dart';
 import '../paquetes/paquetes_controlador.dart';
+import '../perfil/cuentas_bancarias/cuentas_bancarias_controlador.dart';
+import 'aviso_cuenta_bancaria.dart';
 
 class _MetricasInicio {
   const _MetricasInicio({
@@ -89,6 +91,7 @@ class InicioPantalla extends ConsumerWidget {
           onRefresh: () async {
             ref.invalidate(saldoProvider);
             ref.invalidate(_metricasInicioProvider);
+            ref.invalidate(cuentasBancariasProvider);
             await Future.wait([
               ref.read(saldoProvider.future),
               ref.read(_metricasInicioProvider.future),
@@ -97,6 +100,7 @@ class InicioPantalla extends ConsumerWidget {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
             children: [
+              const AvisoCuentaBancaria(),
               const _HeroNuevoPedido(),
               const SizedBox(height: 12),
               const _SaldoStrip(),
