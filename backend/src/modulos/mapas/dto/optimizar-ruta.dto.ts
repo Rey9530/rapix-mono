@@ -10,6 +10,9 @@ import {
   ValidateNested,
 } from 'class-validator';
 
+/** Punto de partida más un máximo de 49 paradas por cálculo. */
+export const MAXIMO_PUNTOS_RUTA = 50;
+
 export class PuntoRutaDto {
   @ApiProperty({ example: 13.6929 })
   @Type(() => Number)
@@ -28,14 +31,14 @@ export class OptimizarRutaDto {
   @ApiProperty({
     type: [PuntoRutaDto],
     description:
-      'Lista de puntos en orden inicial. Mapbox Optimization API soporta entre 2 y 12 waypoints. ' +
-      'El primero se trata como origen y el último como destino.',
+      'Punto de partida (la ubicación del repartidor) seguido de las paradas, en cualquier orden. ' +
+      'El backend decide el orden de visita; el final de la ruta es libre.',
     minItems: 2,
-    maxItems: 12,
+    maxItems: MAXIMO_PUNTOS_RUTA,
   })
   @IsArray()
   @ArrayMinSize(2)
-  @ArrayMaxSize(12)
+  @ArrayMaxSize(MAXIMO_PUNTOS_RUTA)
   @ValidateNested({ each: true })
   @Type(() => PuntoRutaDto)
   puntos!: PuntoRutaDto[];

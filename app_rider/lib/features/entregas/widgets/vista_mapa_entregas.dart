@@ -10,11 +10,15 @@ import '../../../core/config/entorno.dart';
 import '../../../data/modelos/pedido.dart';
 import '../../../widgets/boton_con_carga.dart';
 import '../../recogidas/widgets/algoritmo_ruta.dart';
+import '../../rutas/aviso_ruta.dart';
+import '../../rutas/proveedor_ruta.dart';
+import '../../rutas/ruta_del_dia.dart';
 import '../proveedor_entregas.dart';
 
 /// Tab "Ruta" de la pantalla de entregas. Muestra el mapa con mi ubicación
-/// y los marcadores numerados de los clientes (destino) pendientes, ordenados
-/// por vecino más cercano y conectados con una polilínea.
+/// y los marcadores numerados de los clientes (destino) pendientes en el
+/// orden de visita, con el trazado de la ruta por calles. El orden y el
+/// trazado salen de [rutaProveedor], el mismo que ordena la pestaña «Listado».
 ///
 /// Al pulsar "Iniciar ruta" se suscribe al stream de GPS y avanza
 /// automáticamente a la siguiente parada cuando el rider entra en el radio
@@ -41,13 +45,23 @@ class _VistaMapaEntregasEstado extends ConsumerState<VistaMapaEntregas>
   StreamSubscription<geo.Position>? _subUbicacion;
   Timer? _timerWatchdog;
 
-  /// Paradas (pedidos) en orden de visita, una por cliente.
-  List<Pedido> _paradas = const [];
+  /// Ruta vigente: clientes en orden de visita y trazado por calles.
+  RutaDelDia _ruta = RutaDelDia.vacia;
 
-  /// Índices de paradas ya visitadas (entró al radio de geofencing).
-  final Set<int> _visitadas = <int>{};
+  /// Paradas ya visitadas (entró al radio de geofencing) o saltadas. Se
+  /// guardan por clave y no por posición, porque la ruta se recalcula.
+  final Set<String> _visitadas = <String>{};
 
-  int _indiceActual = 0;
+  bool _encuadrePendiente = true;
+
+  List<ParadaRuta> get _paradas => _ruta.paradas;
+
+  /// Posición de la parada actual: la primera que no se ha visitado.
+  int get _indiceActual {
+    final i = _paradas.indexWhere((p) => !_visitadas.contains(p.clave));
+    return i < 0 ? _paradas.length : i;
+  }
+
   bool _rutaIniciada = false;
   bool _iniciando = false;
   bool _procesandoVisita = false;
@@ -105,8 +119,10 @@ class _VistaMapaEntregasEstado extends ConsumerState<VistaMapaEntregas>
 
     // Repinta el mapa cada vez que cambie la lista de entregas pendientes
     // (p. ej. cuando se completa una y el provider se invalida).
-    ref.listen(entregasPendientesProveedor, (_, _) {
-      _dibujarRutaSiHayDatos();
+    ref.listen(rutaProveedor(ModoRuta.entregas), (_, siguiente) {
+      if (siguiente.hasValue && !siguiente.isLoading) {
+        _dibujarRutaSiHayDatos();
+      }
     });
 
     final entregas = ref.watch(entregasPendientesProveedor);
@@ -143,11 +159,23 @@ class _VistaMapaEntregasEstado extends ConsumerState<VistaMapaEntregas>
             tooltip: 'Recargar',
             onPressed: () async {
               ref.invalidate(entregasPendientesProveedor);
+              _encuadrePendiente = !_rutaIniciada;
+              await ref
+                  .read(rutaProveedor(ModoRuta.entregas).notifier)
+                  .recalcularAhora();
               await _dibujarRutaSiHayDatos();
             },
             icono: const Icon(Icons.refresh),
           ),
         ),
+        // Avisos de la ruta (aproximada, pedidos sin ubicación).
+        if (!(_permisoDenegado || _gpsApagado || _mostrarWatchdog()))
+          Positioned(
+            top: 12,
+            left: 12,
+            right: 76,
+            child: AvisoRuta(ruta: _ruta),
+          ),
         // Estado vacío.
         if (entregas.maybeWhen(
               data: (lista) => lista.isEmpty,
@@ -179,12 +207,12 @@ class _VistaMapaEntregasEstado extends ConsumerState<VistaMapaEntregas>
     );
   }
 
-  Pedido? get _paradaActual {
-    if (_indiceActual < 0 || _indiceActual >= _paradas.length) {
-      return null;
-    }
-    return _paradas[_indiceActual];
+  ParadaRuta? get _paradaRutaActual {
+    final i = _indiceActual;
+    return i < _paradas.length ? _paradas[i] : null;
   }
+
+  Pedido? get _paradaActual => _paradaRutaActual?.pedidos.first;
 
   bool _mostrarWatchdog() {
     if (!_rutaIniciada) return false;
@@ -206,7 +234,30 @@ class _VistaMapaEntregasEstado extends ConsumerState<VistaMapaEntregas>
     await _dibujarRutaSiHayDatos();
   }
 
+  bool _dibujando = false;
+  bool _redibujarPendiente = false;
+
+  /// Redibuja el mapa. Si ya hay un redibujado en curso no lanza otro en
+  /// paralelo (se mezclarían los marcadores): lo deja anotado y lo repite
+  /// al terminar.
   Future<void> _dibujarRutaSiHayDatos() async {
+    if (_dibujando) {
+      _redibujarPendiente = true;
+      return;
+    }
+    _dibujando = true;
+    try {
+      await _dibujarRuta();
+    } finally {
+      _dibujando = false;
+    }
+    if (_redibujarPendiente && mounted) {
+      _redibujarPendiente = false;
+      await _dibujarRutaSiHayDatos();
+    }
+  }
+
+  Future<void> _dibujarRuta() async {
     if (_mapa == null ||
         _gestorCirculos == null ||
         _gestorEtiquetas == null ||
@@ -214,42 +265,55 @@ class _VistaMapaEntregasEstado extends ConsumerState<VistaMapaEntregas>
       return;
     }
 
-    final lista = await ref.read(entregasPendientesProveedor.future);
-
-    // Calcula las paradas (clientes) ordenadas por vecino más cercano desde
-    // la posición actual del rider, usando las coordenadas de destino.
-    final nuevasParadas = calcularRutaVecinoMasCercano(
-      latitudOrigen: _posicionRider?.latitude,
-      longitudOrigen: _posicionRider?.longitude,
-      paradas: lista,
-      tieneCoordenadas: (p) => p.tieneCoordenadasDestino,
-      selectorLatitud: (p) => p.latitudDestino,
-      selectorLongitud: (p) => p.longitudDestino,
-    );
+    final controlador = ref.read(rutaProveedor(ModoRuta.entregas).notifier);
+    RutaDelDia ruta;
+    try {
+      ruta = await ref.read(rutaProveedor(ModoRuta.entregas).future);
+    } catch (_) {
+      return; // el error de carga ya se muestra en la pestaña «Listado»
+    }
+    if (!mounted) return;
 
     setState(() {
-      _paradas = nuevasParadas;
-      if (_indiceActual >= nuevasParadas.length) {
-        _indiceActual = 0;
-      }
-      if (nuevasParadas.isEmpty) {
+      _ruta = ruta;
+      // Olvida las visitas de paradas que ya no están en la ruta.
+      _visitadas.retainAll(ruta.paradas.map((p) => p.clave).toSet());
+      if (ruta.paradas.isEmpty) {
         _rutaCompletada = false;
       }
-      // Limpia marcas de visita que ya no correspondan (p. ej. tras recargar).
-      _visitadas.removeWhere((i) => i >= nuevasParadas.length);
     });
 
     await _gestorCirculos!.deleteAll();
     await _gestorEtiquetas!.deleteAll();
     await _gestorPolilineas!.deleteAll();
 
-    // Marcador del rider.
-    final pos = _posicionRider;
-    if (pos != null) {
+    // Trazado de la ruta, debajo de los marcadores.
+    if (ruta.trazado.length >= 2) {
+      await _gestorPolilineas!.create(
+        mb.PolylineAnnotationOptions(
+          geometry: mb.LineString(
+            coordinates: [
+              for (final c in ruta.trazado) mb.Position(c.longitud, c.latitud),
+            ],
+          ),
+          lineColor: 0xFF1E88E5,
+          lineWidth: 5.0,
+          lineOpacity: 0.85,
+        ),
+      );
+    }
+
+    // Marcador del rider: la posición del GPS si la ruta está activa, o la
+    // última conocida con la que se calculó la ruta.
+    final posGps = _posicionRider;
+    final Coordenada? rider = posGps != null
+        ? (latitud: posGps.latitude, longitud: posGps.longitude)
+        : controlador.posicion;
+    if (rider != null) {
       await _gestorCirculos!.create(
         mb.CircleAnnotationOptions(
           geometry: mb.Point(
-            coordinates: mb.Position(pos.longitude, pos.latitude),
+            coordinates: mb.Position(rider.longitud, rider.latitud),
           ),
           circleColor: 0xFF1E88E5,
           circleRadius: 10,
@@ -259,15 +323,15 @@ class _VistaMapaEntregasEstado extends ConsumerState<VistaMapaEntregas>
       );
     }
 
-    // Marcadores numerados de los clientes.
-    for (var i = 0; i < nuevasParadas.length; i++) {
-      final parada = nuevasParadas[i];
-      final numero = i + 1;
-      final lat = parada.latitudDestino!;
-      final lng = parada.longitudDestino!;
-      final geometria = mb.Point(coordinates: mb.Position(lng, lat));
-      final visitada = _visitadas.contains(i);
-      final esActual = !visitada && i == _indiceActual && _rutaIniciada;
+    // Marcadores numerados de los clientes, en orden de visita.
+    final indiceActual = _indiceActual;
+    for (var i = 0; i < ruta.paradas.length; i++) {
+      final parada = ruta.paradas[i];
+      final geometria = mb.Point(
+        coordinates: mb.Position(parada.longitud, parada.latitud),
+      );
+      final visitada = _visitadas.contains(parada.clave);
+      final esActual = !visitada && i == indiceActual && _rutaIniciada;
 
       await _gestorCirculos!.create(
         mb.CircleAnnotationOptions(
@@ -276,16 +340,14 @@ class _VistaMapaEntregasEstado extends ConsumerState<VistaMapaEntregas>
               ? 0xFFBDBDBD
               : (esActual ? 0xFF1E88E5 : 0xFFFFFFFF),
           circleRadius: visitada ? 12 : (esActual ? 16 : 14),
-          circleStrokeColor: visitada
-              ? 0xFF9E9E9E
-              : 0xFF1E88E5,
+          circleStrokeColor: visitada ? 0xFF9E9E9E : 0xFF1E88E5,
           circleStrokeWidth: visitada ? 2 : 3,
         ),
       );
       await _gestorEtiquetas!.create(
         mb.PointAnnotationOptions(
           geometry: geometria,
-          textField: '$numero',
+          textField: '${i + 1}',
           textColor: visitada
               ? 0xFF9E9E9E
               : (esActual ? 0xFFFFFFFF : 0xFF1E88E5),
@@ -296,44 +358,31 @@ class _VistaMapaEntregasEstado extends ConsumerState<VistaMapaEntregas>
       );
     }
 
-    // Polylines: rider → parada0, parada0 → parada1, …
-    final coordenadas = <mb.Position>[
-      if (pos != null) mb.Position(pos.longitude, pos.latitude),
-      ...nuevasParadas.map(
-        (p) => mb.Position(p.longitudDestino!, p.latitudDestino!),
-      ),
-    ];
-    if (coordenadas.length >= 2) {
-      await _gestorPolilineas!.create(
-        mb.PolylineAnnotationOptions(
-          geometry: mb.LineString(coordinates: coordenadas),
-          lineColor: 0xFF1E88E5,
-          lineWidth: 4.0,
-          lineOpacity: 0.85,
-        ),
-      );
-    }
-
-    // Centrar la cámara una vez al cargar, sobre la primera parada (o el
-    // rider si aún no hay paradas). Después, la cámara la mueve el stream.
-    if (_ultimaPosicionCentrada == null) {
-      final objetivo = nuevasParadas.isNotEmpty
-          ? mb.Point(
-              coordinates: mb.Position(
-                nuevasParadas.first.longitudDestino!,
-                nuevasParadas.first.latitudDestino!,
-              ),
-            )
-          : (pos != null
-              ? mb.Point(
-                  coordinates: mb.Position(pos.longitude, pos.latitude),
-                )
-              : null);
-      if (objetivo != null) {
+    // Encuadra toda la ruta al cargar o recargar. Con la ruta iniciada, la
+    // cámara la mueve el stream de posición.
+    if (_encuadrePendiente && !_rutaIniciada) {
+      final puntos = <mb.Point>[
+        if (rider != null)
+          mb.Point(coordinates: mb.Position(rider.longitud, rider.latitud)),
+        for (final p in ruta.paradas)
+          mb.Point(coordinates: mb.Position(p.longitud, p.latitud)),
+      ];
+      if (puntos.length == 1) {
         await _mapa!.flyTo(
-          mb.CameraOptions(center: objetivo, zoom: 13),
+          mb.CameraOptions(center: puntos.first, zoom: 14),
           mb.MapAnimationOptions(duration: 600),
         );
+        _encuadrePendiente = false;
+      } else if (puntos.length > 1) {
+        final camara = await _mapa!.cameraForCoordinatesPadding(
+          puntos,
+          mb.CameraOptions(),
+          mb.MbxEdgeInsets(top: 96, left: 48, bottom: 140, right: 48),
+          15,
+          null,
+        );
+        await _mapa!.flyTo(camara, mb.MapAnimationOptions(duration: 600));
+        _encuadrePendiente = false;
       }
     }
   }
@@ -396,11 +445,16 @@ class _VistaMapaEntregasEstado extends ConsumerState<VistaMapaEntregas>
         _rutaCompletada = false;
         _permisoDenegado = false;
         _gpsApagado = false;
-        _indiceActual = 0;
         _visitadas.clear();
       });
 
-      // Redibuja con la posición inicial (puede cambiar el orden de las paradas).
+      // Con la posición inicial la ruta puede recalcularse desde donde está
+      // el repartidor (si antes no se conocía su ubicación).
+      if (posInicial != null) {
+        await ref
+            .read(rutaProveedor(ModoRuta.entregas).notifier)
+            .informarPosicion(posInicial.latitude, posInicial.longitude);
+      }
       await _dibujarRutaSiHayDatos();
 
       // Si ya estaba dentro del radio del primer cliente al iniciar, marca
@@ -439,9 +493,9 @@ class _VistaMapaEntregasEstado extends ConsumerState<VistaMapaEntregas>
     setState(() {
       _rutaIniciada = false;
       _rutaCompletada = false;
-      _indiceActual = 0;
       _visitadas.clear();
       _ultimaPosicionCentrada = null;
+      _encuadrePendiente = true;
     });
     await _dibujarRutaSiHayDatos();
     if (!mounted) return;
@@ -462,8 +516,13 @@ class _VistaMapaEntregasEstado extends ConsumerState<VistaMapaEntregas>
     _posicionRider = pos;
     _ultimaEmisionEn = DateTime.now();
 
-    // Actualiza marcador del rider y reordena ruta si la posición cambió
-    // significativamente (cambia el vecino más cercano inicial).
+    // Avisa al controlador de la ruta: recalcula solo si el repartidor se
+    // desvió del trazado y ya pasó el intervalo mínimo entre cálculos.
+    await ref
+        .read(rutaProveedor(ModoRuta.entregas).notifier)
+        .informarPosicion(pos.latitude, pos.longitude);
+    if (!mounted) return;
+
     final ultima = _ultimaPosicionCentrada;
     final distancia = ultima == null
         ? double.infinity
@@ -525,11 +584,9 @@ class _VistaMapaEntregasEstado extends ConsumerState<VistaMapaEntregas>
     setState(() => _procesandoVisita = true);
     try {
       final nombreCliente = parada.nombreCliente ?? 'el cliente';
-      // Marca la parada actual como visitada. NO se llama a ningún endpoint:
-      // la confirmación de la entrega se hace manualmente desde el comprobante.
-      setState(() {
-        _visitadas.add(_indiceActual);
-      });
+      // Marca la parada actual como visitada (lo hace `_avanzarSiguienteParada`).
+      // NO se llama a ningún endpoint: la confirmación de la entrega se hace
+      // manualmente desde el comprobante.
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text('Llegaste a $nombreCliente. Confirma la entrega desde '
@@ -543,8 +600,11 @@ class _VistaMapaEntregasEstado extends ConsumerState<VistaMapaEntregas>
   }
 
   Future<void> _avanzarSiguienteParada({required bool forzado}) async {
-    final siguiente = _indiceActual + 1;
-    if (siguiente >= _paradas.length) {
+    final visitada = _paradaRutaActual;
+    if (visitada != null) {
+      setState(() => _visitadas.add(visitada.clave));
+    }
+    if (_indiceActual >= _paradas.length) {
       setState(() {
         _rutaCompletada = true;
       });
@@ -556,9 +616,6 @@ class _VistaMapaEntregasEstado extends ConsumerState<VistaMapaEntregas>
       await _detenerRuta();
       return;
     }
-    setState(() {
-      _indiceActual = siguiente;
-    });
     await _dibujarRutaSiHayDatos();
     final parada = _paradaActual;
     final mapa = _mapa;

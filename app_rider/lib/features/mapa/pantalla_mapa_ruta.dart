@@ -2,20 +2,20 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter_polyline_points/flutter_polyline_points.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart' as geo;
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 import 'package:permission_handler/permission_handler.dart' as ph;
 
 import '../../core/config/entorno.dart';
-import '../../core/proveedores_globales.dart';
-import '../../data/modelos/pedido.dart';
 import '../../features/recogidas/widgets/algoritmo_ruta.dart';
 import '../../widgets/boton_con_carga.dart';
 import '../en_curso/proveedor_en_curso.dart';
 import '../entregas/proveedor_entregas.dart';
 import '../recogidas/proveedor_recogidas.dart';
+import '../rutas/aviso_ruta.dart';
+import '../rutas/proveedor_ruta.dart';
+import '../rutas/ruta_del_dia.dart';
 
 // ─── Paleta ─────────────────────────────────────────────────────
 const int _colorRider = 0xFF1E88E5;
@@ -88,17 +88,26 @@ class _PantallaMapaRutaEstado extends ConsumerState<PantallaMapaRuta>
   bool _rutaIniciada = false;
   bool _rutaPausada = false;
   bool _rutaCompletada = false;
-  int _indiceParadaActual = 0;
-  final Set<int> _visitadas = <int>{};
+
+  /// Paradas ya visitadas o saltadas. Se guardan por clave y no por
+  /// posición, porque la ruta se recalcula cuando cambian las paradas.
+  final Set<String> _visitadas = <String>{};
+
+  /// Posición de la parada actual: la primera que no se ha visitado.
+  int get _indiceParadaActual {
+    final i = _paradasActuales.indexWhere((p) => !_visitadas.contains(p.clave));
+    return i < 0 ? _paradasActuales.length : i;
+  }
+
   double _bearingActual = 0.0;
   geo.Position? _posicionPrevia;
   geo.Position? _ultimaPosicionCentrada;
 
-  // ─── Caché de optimización ──────────────────────────────────────
-  // Permite redibujar marcadores en cada emisión de GPS sin volver a llamar
-  // a `optimizarRuta` en el backend.
+  // ─── Ruta vigente ───────────────────────────────────────────────
+  // Sale de [rutaProveedor], que decide cuándo hace falta recalcular: el
+  // mapa puede redibujarse en cada emisión de GPS sin gastar otro cálculo.
+  RutaDelDia _ruta = RutaDelDia.vacia;
   List<_ParadaMapa> _paradasActuales = const [];
-  String? _geometriaPolylineCache;
 
   bool get _tokenConfigurado => Entorno.tokenMapbox.isNotEmpty;
 
@@ -153,9 +162,13 @@ class _PantallaMapaRutaEstado extends ConsumerState<PantallaMapaRuta>
       );
     }
 
-    ref.listen(recogidasPendientesProveedor, (_, _) => _dibujarRutaSiHayDatos());
-    ref.listen(pedidosEnCursoProveedor, (_, _) => _dibujarRutaSiHayDatos());
-    ref.listen(entregasPendientesProveedor, (_, _) => _dibujarRutaSiHayDatos());
+    // Redibuja cada vez que cambie la ruta: al completarse una parada, al
+    // llegar un pedido nuevo o al recalcularse por un desvío.
+    ref.listen(rutaProveedor(ModoRuta.todas), (_, siguiente) {
+      if (siguiente.hasValue && !siguiente.isLoading) {
+        _dibujarRutaSiHayDatos();
+      }
+    });
 
     final recogidas = ref.watch(recogidasPendientesProveedor);
     final enCurso = ref.watch(pedidosEnCursoProveedor);
@@ -223,6 +236,9 @@ class _PantallaMapaRutaEstado extends ConsumerState<PantallaMapaRuta>
               setState(() {
                 _primerEncuadre = !_rutaIniciada;
               });
+              await ref
+                  .read(rutaProveedor(ModoRuta.todas).notifier)
+                  .recalcularAhora();
               await _dibujarRutaSiHayDatos();
             },
             icono: const Icon(Icons.refresh),
@@ -251,6 +267,15 @@ class _PantallaMapaRutaEstado extends ConsumerState<PantallaMapaRuta>
                 ),
               ],
             ),
+          ),
+        if (!cargando &&
+            !mostrarBannerProxima &&
+            !(_permisoDenegado || _gpsApagado))
+          Positioned(
+            top: 16,
+            left: 16,
+            right: 84,
+            child: AvisoRuta(ruta: _ruta),
           ),
         if (cargando)
           const Positioned(
@@ -307,13 +332,22 @@ class _PantallaMapaRutaEstado extends ConsumerState<PantallaMapaRuta>
     if (!mounted || pos == null) return;
     final punto = Point(coordinates: Position(pos.longitude, pos.latitude));
     setState(() => _centroInicial = punto);
+    _posicionRider ??= pos;
     final mapa = _mapa;
-    if (mapa != null) {
-      await mapa.flyTo(
-        CameraOptions(center: punto, zoom: 13),
-        MapAnimationOptions(duration: 600),
-      );
+    if (mapa == null) return;
+    if (_paradasActuales.isNotEmpty) {
+      // Ya hay una ruta en pantalla: se vuelve a encuadrar para incluir al
+      // repartidor, en vez de centrar en él y perder de vista las paradas.
+      if (!_rutaIniciada && !_rutaCompletada) {
+        _primerEncuadre = true;
+        await _aplicarEncuadreSiProcede(_paradasActuales);
+      }
+      return;
     }
+    await mapa.flyTo(
+      CameraOptions(center: punto, zoom: 13),
+      MapAnimationOptions(duration: 600),
+    );
   }
 
   Future<void> _iniciarSeguimientoUbicacion() async {
@@ -358,9 +392,14 @@ class _PantallaMapaRutaEstado extends ConsumerState<PantallaMapaRuta>
       _verificarAvanceGeofencing(pos);
     }
     setState(() {});
-    // Redibuja sin re-optimizar (usa caché) durante navegación; optimiza
-    // solo cuando el estado del dato cambia (ref.listen/refresh/start).
-    _dibujarRutaSiHayDatos(reoptimizar: !navegando);
+    // Avisa al controlador de la ruta (recalcula solo si antes no conocía la
+    // ubicación o si el repartidor se desvió del trazado) y redibuja.
+    ref
+        .read(rutaProveedor(ModoRuta.todas).notifier)
+        .informarPosicion(pos.latitude, pos.longitude)
+        .whenComplete(() {
+      if (mounted) _dibujarRutaSiHayDatos();
+    });
   }
 
   Future<geo.Position?> _obtenerPosicionUnica() async {
@@ -502,7 +541,6 @@ class _PantallaMapaRutaEstado extends ConsumerState<PantallaMapaRuta>
       _rutaIniciada = true;
       _rutaPausada = false;
       _rutaCompletada = false;
-      _indiceParadaActual = 0;
       _visitadas.clear();
       _posicionPrevia = null;
       _ultimaPosicionCentrada = null;
@@ -547,7 +585,6 @@ class _PantallaMapaRutaEstado extends ConsumerState<PantallaMapaRuta>
       _rutaIniciada = false;
       _rutaPausada = false;
       _rutaCompletada = false;
-      _indiceParadaActual = 0;
       _visitadas.clear();
       _posicionPrevia = null;
       _ultimaPosicionCentrada = null;
@@ -577,9 +614,9 @@ class _PantallaMapaRutaEstado extends ConsumerState<PantallaMapaRuta>
   Future<void> _avanzarSiguienteParada() async {
     if (!_rutaIniciada) return;
 
+    final visitada = _proximaParada;
     setState(() {
-      _visitadas.add(_indiceParadaActual);
-      _indiceParadaActual = _indiceParadaActual + 1;
+      if (visitada != null) _visitadas.add(visitada.clave);
     });
 
     final total = _paradasActuales.length;
@@ -630,7 +667,7 @@ class _PantallaMapaRutaEstado extends ConsumerState<PantallaMapaRuta>
       );
     }
 
-    await _dibujarRutaSiHayDatos(reoptimizar: false);
+    await _dibujarRutaSiHayDatos();
   }
 
   // ─── Cálculos para panel/banner ─────────────────────────────────
@@ -666,7 +703,30 @@ class _PantallaMapaRutaEstado extends ConsumerState<PantallaMapaRuta>
 
   // ─── Render del mapa ────────────────────────────────────────────
 
-  Future<void> _dibujarRutaSiHayDatos({bool reoptimizar = true}) async {
+  bool _dibujando = false;
+  bool _redibujarPendiente = false;
+
+  /// Redibuja el mapa. Si ya hay un redibujado en curso no lanza otro en
+  /// paralelo (se mezclarían los marcadores): lo deja anotado y lo repite
+  /// al terminar.
+  Future<void> _dibujarRutaSiHayDatos() async {
+    if (_dibujando) {
+      _redibujarPendiente = true;
+      return;
+    }
+    _dibujando = true;
+    try {
+      await _dibujarRuta();
+    } finally {
+      _dibujando = false;
+    }
+    if (_redibujarPendiente && mounted) {
+      _redibujarPendiente = false;
+      await _dibujarRutaSiHayDatos();
+    }
+  }
+
+  Future<void> _dibujarRuta() async {
     if (_mapa == null ||
         _gestorCirculos == null ||
         _gestorEtiquetas == null ||
@@ -674,47 +734,48 @@ class _PantallaMapaRutaEstado extends ConsumerState<PantallaMapaRuta>
       return;
     }
 
-    // 1. Datos
-    final recogidas = await ref.read(recogidasPendientesProveedor.future);
-    final enCurso = await ref.read(pedidosEnCursoProveedor.future);
-    final entregas = await ref.read(entregasPendientesProveedor.future);
-
-    // 2. Rider
-    geo.Position? rider = _posicionRider;
-    rider ??= await _obtenerPosicionUnica();
-
-    // 3. Paradas base
-    final paradasBase = _construirParadas(recogidas, enCurso, entregas);
-
-    // 4. Optimización (cacheada durante navegación).
-    List<_ParadaMapa> orden;
-    String? geometriaPolyline;
-    if (!reoptimizar && _paradasActuales.isNotEmpty) {
-      orden = _paradasActuales;
-      geometriaPolyline = _geometriaPolylineCache;
-    } else {
-      final resultado = await _ordenarParadas(
-        rider?.latitude,
-        rider?.longitude,
-        paradasBase,
-      );
-      orden = resultado.orden;
-      geometriaPolyline = resultado.geometriaPolyline;
-      _paradasActuales = orden;
-      _geometriaPolylineCache = geometriaPolyline;
+    // 1. Ruta: orden de visita y trazado por calles.
+    final controlador = ref.read(rutaProveedor(ModoRuta.todas).notifier);
+    RutaDelDia ruta;
+    try {
+      ruta = await ref.read(rutaProveedor(ModoRuta.todas).future);
+    } catch (_) {
+      return; // el error de carga ya se muestra en las listas
     }
+    if (!mounted) return;
 
-    // 5. Render
+    final orden = [
+      for (final p in ruta.paradas)
+        _ParadaMapa(
+          lat: p.latitud,
+          lng: p.longitud,
+          tipo: p.tipo == TipoParada.recogida
+              ? _TipoParada.origen
+              : _TipoParada.destino,
+          clave: p.clave,
+          nombreMostrar: p.nombre,
+        ),
+    ];
+    setState(() {
+      _ruta = ruta;
+      _paradasActuales = orden;
+      // Olvida las visitas de paradas que ya no están en la ruta.
+      _visitadas.retainAll(orden.map((p) => p.clave).toSet());
+    });
+
+    // 2. Rider: la posición del GPS o la última conocida por el controlador.
+    final gps = _posicionRider;
+    final Coordenada? rider = gps != null
+        ? (latitud: gps.latitude, longitud: gps.longitude)
+        : controlador.posicion;
+
+    // 3. Render
     await _limpiarAnotaciones();
+    await _dibujarPolyline(ruta.trazado);
     if (rider != null) await _dibujarMarcadorRider(rider);
     await _dibujarMarcadoresParadas(orden);
-    await _dibujarPolyline(
-      rider: rider,
-      ordenadas: orden,
-      geometriaPolyline: geometriaPolyline,
-    );
 
-    // 6. Cámara (solo al cargar / refresh, nunca durante navegación).
+    // 4. Cámara (solo al cargar / refresh, nunca durante navegación).
     await _aplicarEncuadreSiProcede(orden);
   }
 
@@ -724,10 +785,10 @@ class _PantallaMapaRutaEstado extends ConsumerState<PantallaMapaRuta>
     await _gestorPolilineas!.deleteAll();
   }
 
-  Future<void> _dibujarMarcadorRider(geo.Position rider) async {
+  Future<void> _dibujarMarcadorRider(Coordenada rider) async {
     await _gestorCirculos!.create(
       CircleAnnotationOptions(
-        geometry: Point(coordinates: Position(rider.longitude, rider.latitude)),
+        geometry: Point(coordinates: Position(rider.longitud, rider.latitud)),
         circleColor: _colorRider,
         circleRadius: 10,
         circleStrokeColor: 0xFFFFFFFF,
@@ -744,7 +805,7 @@ class _PantallaMapaRutaEstado extends ConsumerState<PantallaMapaRuta>
       // y la ruta no se ha completado. En pausa se ve el progreso sin resaltar.
       final esActual =
           _rutaIniciada && !_rutaPausada && !_rutaCompletada && i == _indiceParadaActual;
-      final visitada = _visitadas.contains(i);
+      final visitada = _visitadas.contains(p.clave);
       final colorTipo = p.tipo == _TipoParada.origen ? _colorOrigen : _colorDestino;
       final colorBorde = visitada ? _colorVisitada : colorTipo;
       final colorRelleno = esActual ? colorTipo : 0xFFFFFFFF;
@@ -771,139 +832,24 @@ class _PantallaMapaRutaEstado extends ConsumerState<PantallaMapaRuta>
     }
   }
 
-  Future<void> _dibujarPolyline({
-    required geo.Position? rider,
-    required List<_ParadaMapa> ordenadas,
-    String? geometriaPolyline,
-  }) async {
-    List<Position> coords = const [];
-
-    if (geometriaPolyline != null && geometriaPolyline.isNotEmpty) {
-      try {
-        final decoded = PolylinePoints().decodePolyline(geometriaPolyline);
-        coords = decoded
-            .map((pt) => Position(pt.longitude, pt.latitude))
-            .toList(growable: false);
-      } catch (_) {
-        coords = const [];
-      }
-    }
-
-    if (coords.length < 2) {
-      if (rider == null || ordenadas.isEmpty) return;
-      coords = <Position>[
-        Position(rider.longitude, rider.latitude),
-        ...ordenadas.map((p) => Position(p.lng, p.lat)),
-      ];
-    }
-
+  Future<void> _dibujarPolyline(List<Coordenada> trazado) async {
+    if (trazado.length < 2) return;
     await _gestorPolilineas!.create(
       PolylineAnnotationOptions(
-        geometry: LineString(coordinates: coords),
+        geometry: LineString(
+          coordinates: [
+            for (final c in trazado) Position(c.longitud, c.latitud),
+          ],
+        ),
         lineColor: _colorRuta,
-        lineWidth: 4.0,
+        lineWidth: 5.0,
         lineOpacity: 0.85,
       ),
     );
   }
-
-  // ─── Construcción y ordenamiento ────────────────────────────────
-
-  List<_ParadaMapa> _construirParadas(
-    List<Pedido> recogidas,
-    List<Pedido> enCurso,
-    List<Pedido> entregas,
-  ) {
-    final paradas = <_ParadaMapa>[];
-    for (final p in recogidas) {
-      if (p.tieneCoordenadasOrigen) {
-        paradas.add(_ParadaMapa(
-          lat: p.latitudOrigen!,
-          lng: p.longitudOrigen!,
-          tipo: _TipoParada.origen,
-          pedidoId: p.id,
-          nombreMostrar: p.nombreVendedor,
-        ));
-      }
-    }
-    for (final p in enCurso) {
-      if (p.tieneCoordenadasDestino) {
-        paradas.add(_ParadaMapa(
-          lat: p.latitudDestino!,
-          lng: p.longitudDestino!,
-          tipo: _TipoParada.destino,
-          pedidoId: p.id,
-          nombreMostrar: p.nombreCliente,
-        ));
-      }
-    }
-    for (final p in entregas) {
-      if (p.tieneCoordenadasDestino) {
-        paradas.add(_ParadaMapa(
-          lat: p.latitudDestino!,
-          lng: p.longitudDestino!,
-          tipo: _TipoParada.destino,
-          pedidoId: p.id,
-          nombreMostrar: p.nombreCliente,
-        ));
-      }
-    }
-    return paradas;
-  }
-
-  Future<({List<_ParadaMapa> orden, String? geometriaPolyline})> _ordenarParadas(
-    double? riderLat,
-    double? riderLng,
-    List<_ParadaMapa> paradas,
-  ) async {
-    if (paradas.isEmpty) {
-      return (orden: const <_ParadaMapa>[], geometriaPolyline: null);
-    }
-    if (paradas.length == 1) {
-      return (orden: paradas, geometriaPolyline: null);
-    }
-
-    final hayRider = riderLat != null && riderLng != null;
-
-    try {
-      final mapasRepo = ref.read(mapasRepositorioProveedor);
-      final entrada = <({double latitud, double longitud})>[
-        if (hayRider) (latitud: riderLat, longitud: riderLng),
-        ...paradas.map((p) => (latitud: p.lat, longitud: p.lng)),
-      ];
-      final ruta = await mapasRepo.optimizarRuta(entrada);
-
-      final desplazamiento = hayRider ? 1 : 0;
-      final ordenadas = <_ParadaMapa>[];
-      for (final inputIdx in ruta.ordenWaypoints) {
-        if (inputIdx < desplazamiento) continue;
-        final paradaIdx = inputIdx - desplazamiento;
-        if (paradaIdx >= 0 && paradaIdx < paradas.length) {
-          ordenadas.add(paradas[paradaIdx]);
-        }
-      }
-      if (ordenadas.length == paradas.length) {
-        return (
-          orden: ordenadas,
-          geometriaPolyline: ruta.geometriaPolyline,
-        );
-      }
-    } catch (_) {/* fallback abajo */}
-
-    if (hayRider) {
-      final lista = [...paradas];
-      lista.sort((a, b) {
-        final da = _distanciaMetros(riderLat, riderLng, a.lat, a.lng);
-        final db = _distanciaMetros(riderLat, riderLng, b.lat, b.lng);
-        return da.compareTo(db);
-      });
-      return (orden: lista, geometriaPolyline: null);
-    }
-    return (orden: paradas, geometriaPolyline: null);
-  }
 }
 
-// ─── Banner superior: próxima parada ─────────────────────────────
+// ─── Banners ─────────────────────────────────────────────────────
 
 class _BannerProximaParada extends StatelessWidget {
   final _ParadaMapa parada;
@@ -1181,13 +1127,14 @@ class _ParadaMapa {
   final double lat;
   final double lng;
   final _TipoParada tipo;
-  final String pedidoId;
+  /// Identificador estable de la parada en la ruta.
+  final String clave;
   final String? nombreMostrar;
   const _ParadaMapa({
     required this.lat,
     required this.lng,
     required this.tipo,
-    required this.pedidoId,
+    required this.clave,
     this.nombreMostrar,
   });
 }
@@ -1209,17 +1156,4 @@ String _formatearEta(double metros) {
   final horas = minutos ~/ 60;
   final minRestantes = minutos % 60;
   return '${horas}h ${minRestantes}min';
-}
-
-double _distanciaMetros(double lat1, double lng1, double lat2, double lng2) {
-  const radioTierraMetros = 6371000.0;
-  final dLat = _aRadianes(lat2 - lat1);
-  final dLng = _aRadianes(lat2 - lng1);
-  final a = math.sin(dLat / 2) * math.sin(dLat / 2) +
-      math.cos(_aRadianes(lat1)) *
-          math.cos(_aRadianes(lat2)) *
-          math.sin(dLng / 2) *
-          math.sin(dLng / 2);
-  final c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
-  return radioTierraMetros * c;
 }

@@ -27,6 +27,10 @@ export const esquemaValidacionEnv = Joi.object({
   // Fase 8 — Mapas (proxy Mapbox Optimization). Opcional al arranque:
   // si falta o queda como placeholder, el endpoint responde 500 con mensaje claro.
   MAPBOX_TOKEN: Joi.string().optional().allow(''),
+  // Máximo de cálculos de ruta con Mapbox por usuario y día. Al superarlo, o
+  // si falta el token, el endpoint responde con una ruta aproximada (orden
+  // por cercanía y trazado en línea recta). Es el tope de costo.
+  MAPAS_LIMITE_DIARIO_POR_USUARIO: Joi.number().integer().min(0).default(300),
 
   // Fase 6 — Notificaciones (todas opcionales: el adapter degrada
   // a FALLIDO con `mensajeError = CANAL_NO_CONFIGURADO` si faltan).

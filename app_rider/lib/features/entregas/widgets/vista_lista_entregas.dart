@@ -4,10 +4,14 @@ import 'package:go_router/go_router.dart';
 
 import '../../../widgets/boton_con_carga.dart';
 import '../../../widgets/tarjeta_pedido.dart';
+import '../../rutas/aviso_ruta.dart';
+import '../../rutas/proveedor_ruta.dart';
+import '../../rutas/ruta_del_dia.dart';
 import '../proveedor_entregas.dart';
 
-/// Tab "Listado" de la pantalla de entregas. Muestra la lista plana de
-/// `TarjetaPedido` para los pedidos pendientes de entrega del rider.
+/// Tab "Listado" de la pantalla de entregas. Muestra los pedidos pendientes
+/// de entrega del rider en el mismo orden que la pestaña «Ruta», con su
+/// número de parada. Los pedidos sin ubicación van al final.
 ///
 /// La lista se refresca con pull-to-refresh y, al pulsar una tarjeta,
 /// navega al detalle del pedido en `/inicio/entregas/:id`.
@@ -17,6 +21,8 @@ class VistaListaEntregas extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final asincrono = ref.watch(entregasPendientesProveedor);
+    // Mientras la ruta se calcula, la lista se muestra en el orden recibido.
+    final ruta = ref.watch(rutaProveedor(ModoRuta.entregas)).valueOrNull;
 
     return RefreshIndicator(
       onRefresh: () async {
@@ -79,13 +85,45 @@ class VistaListaEntregas extends ConsumerWidget {
               ],
             );
           }
+          final ordenados = ruta?.ordenar(lista) ?? lista;
+          final primeroSinUbicacion = ruta == null
+              ? -1
+              : ordenados.indexWhere((p) => ruta.numeroDeParada(p.id) == null);
           return ListView.builder(
             padding: const EdgeInsets.symmetric(vertical: 8),
-            itemCount: lista.length,
-            itemBuilder: (context, index) => TarjetaPedido(
-              pedido: lista[index],
-              onTap: () => context.go('/inicio/entregas/${lista[index].id}'),
-            ),
+            itemCount: ordenados.length,
+            itemBuilder: (context, index) {
+              final pedido = ordenados[index];
+              final numero = ruta?.numeroDeParada(pedido.id);
+              final tarjeta = Stack(
+                children: [
+                  TarjetaPedido(
+                    pedido: pedido,
+                    onTap: () => context.go('/inicio/entregas/${pedido.id}'),
+                  ),
+                  if (numero != null)
+                    Positioned(
+                      left: 6,
+                      top: 0,
+                      child: NumeroParada(numero: numero),
+                    ),
+                ],
+              );
+              if (index != primeroSinUbicacion) return tarjeta;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                    child: Text(
+                      'Sin ubicación en el mapa',
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                  ),
+                  tarjeta,
+                ],
+              );
+            },
           );
         },
       ),

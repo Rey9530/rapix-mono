@@ -1,7 +1,9 @@
 -- Reactiva pedidos de la COPIA LOCAL y los asigna al rider de prueba para poder
 -- probar las rutas de recogida y de entrega (R2) y la foto de entrega (R1).
 --
---   · Entregas: todos los pedidos reales con coordenadas de destino -> EN_REPARTO.
+--   · Entregas: todos los pedidos reales con coordenadas de destino -> EN_REPARTO,
+--     más 2 sin coordenadas (la mayoría de los pedidos reales no las tiene)
+--     para probar cómo se muestran los que no entran en la ruta.
 --   · Recogidas: 6 pedidos de vendedores distintos (con origen distinto) -> ASIGNADO.
 --
 -- No contiene datos reales: los pedidos se eligen por criterio, no por valor.
@@ -57,6 +59,17 @@ FROM (
 ) candidatos
 ORDER BY "creadoEn" DESC
 LIMIT 6;
+
+-- Entregas sin coordenadas de destino: no entran en la ruta del mapa.
+INSERT INTO _entregas
+SELECT p.id
+FROM pedidos p
+WHERE (p."latitudDestino" IS NULL OR p."longitudDestino" IS NULL)
+  AND p.estado = 'ENTREGADO'
+  AND p.id NOT IN (SELECT id FROM _de_prueba)
+  AND p.id NOT IN (SELECT id FROM _recogidas)
+ORDER BY p."creadoEn" DESC
+LIMIT 2;
 
 -- Un pedido reactivado no puede conservar su comprobante: la entrega se repetirá.
 DELETE FROM comprobantes_entrega

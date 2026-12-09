@@ -461,22 +461,40 @@ Registra token FCM del dispositivo.
 Proxy a Mapbox Geocoding (evita exponer la API key).
 
 ### `POST /mapas/optimizar-ruta` 🔒 `REPARTIDOR` / `ADMIN`
+Ordena las paradas de un repartidor y devuelve el trazado por calles. El primer punto es el **punto de partida** (la ubicación del repartidor); el resto son paradas en cualquier orden. El final de la ruta es libre. Entre 2 y 50 puntos.
+
 ```json
 {
-  "inicio":  {"lat": 14.6, "lng": -90.5},
-  "fin":     {"lat": 14.65, "lng": -90.52},
-  "paradas": [ {"lat": 14.61, "lng": -90.51} ]
+  "puntos": [
+    {"latitud": 13.7262, "longitud": -89.2010},
+    {"latitud": 13.7030, "longitud": -89.2360},
+    {"latitud": 13.7100, "longitud": -89.1900}
+  ]
 }
 ```
-**Response**:
+**Response** `200`:
 ```json
 {
-  "metrosDistancia": 8420,
-  "segundosDuracion": 1320,
-  "geometria": "encoded-polyline",
-  "paradasOrdenadas": [0, 2, 1, 3]
+  "geometriaPolyline": "encoded-polyline (precisión 5)",
+  "distanciaMetros": 8420,
+  "duracionSegundos": 1320,
+  "ordenWaypoints": [0, 2, 1],
+  "tramos": [
+    {"distanciaMetros": 3100, "duracionSegundos": 480},
+    {"distanciaMetros": 5320, "duracionSegundos": 840}
+  ],
+  "aproximada": false,
+  "metodoOrden": "MAPBOX"
 }
 ```
+- `ordenWaypoints`: orden de visita como índices de `puntos`; siempre empieza en `0`.
+- `tramos[i]`: tramo entre `ordenWaypoints[i]` y `ordenWaypoints[i+1]`.
+- `metodoOrden`: `MAPBOX` (hasta 12 puntos: Mapbox Optimization, con tiempos reales de conducción) o `CERCANIA` (más de 12 puntos: «más cercano primero» mejorado con 2-opt; el trazado se pide a Mapbox Directions por bloques de 25 puntos).
+- `aproximada: true`: no se pudo obtener el trazado por calles (Mapbox no disponible, `MAPBOX_TOKEN` sin configurar o límite diario del usuario alcanzado). El orden es por cercanía, la geometría une las paradas en línea recta y las cifras son estimadas. **Nunca responde error por un fallo de Mapbox.**
+- Caché en Redis de 10 min por conjunto de puntos (el punto de partida se redondea a ~11 m).
+- Límite: `MAPAS_LIMITE_DIARIO_POR_USUARIO` (300 por defecto) cálculos con Mapbox por usuario y día; además, 60 peticiones por minuto.
+- Uso real: contadores diarios en Redis `mapas:llamadas:<AAAA-MM-DD>:optimizacion` y `mapas:llamadas:<AAAA-MM-DD>:direcciones`.
+- Errores: `400` (menos de 2 o más de 50 puntos, coordenadas inválidas), `401`, `403`.
 
 ---
 

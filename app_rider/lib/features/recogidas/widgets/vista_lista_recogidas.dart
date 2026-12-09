@@ -8,16 +8,22 @@ import '../../../core/proveedores_globales.dart';
 import '../../../data/modelos/pedido.dart';
 import '../../../widgets/boton_con_carga.dart';
 import '../../../widgets/tarjeta_pedido.dart';
+import '../../rutas/aviso_ruta.dart';
+import '../../rutas/proveedor_ruta.dart';
+import '../../rutas/ruta_del_dia.dart';
 import '../proveedor_recogidas.dart';
 
-/// Contenido del tab "Listado". Mantiene intacta la lógica original que vivía
-/// en `PantallaListaRecogidas` antes de añadir el TabBar.
+/// Contenido del tab "Listado": los pedidos por recoger agrupados por tienda,
+/// en el mismo orden que la pestaña «Ruta» y con su número de parada. Las
+/// tiendas sin ubicación van al final.
 class VistaListaRecogidas extends ConsumerWidget {
   const VistaListaRecogidas({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final asincrono = ref.watch(recogidasPendientesProveedor);
+    // Mientras la ruta se calcula, la lista se muestra en el orden recibido.
+    final ruta = ref.watch(rutaProveedor(ModoRuta.recogidas)).valueOrNull;
 
     return RefreshIndicator(
       onRefresh: () async {
@@ -82,13 +88,16 @@ class VistaListaRecogidas extends ConsumerWidget {
               ],
             );
           }
-          final grupos = _agruparPorVendedor(lista);
+          // Los grupos se forman en el orden en que aparece cada tienda,
+          // así que basta con ordenar antes los pedidos según la ruta.
+          final grupos = _agruparPorVendedor(ruta?.ordenar(lista) ?? lista);
           return ListView.builder(
             padding: const EdgeInsets.symmetric(vertical: 8),
             itemCount: grupos.length,
             itemBuilder: (context, index) {
               final grupo = grupos[index];
               return _GrupoVendedor(
+                numeroParada: ruta?.numeroDeParada(grupo.pedidos.first.id),
                 nombre: grupo.nombre,
                 pedidos: grupo.pedidos,
                 vendedorId: grupo.vendedorId,
@@ -135,12 +144,16 @@ class _GrupoRecogidas {
 }
 
 class _GrupoVendedor extends ConsumerStatefulWidget {
+  /// Número de la tienda en la ruta, o `null` si no está en ella (ruta aún
+  /// sin calcular o tienda sin ubicación).
+  final int? numeroParada;
   final String nombre;
   final String? vendedorId;
   final List<Pedido> pedidos;
   final void Function(String id) onTapPedido;
 
   const _GrupoVendedor({
+    required this.numeroParada,
     required this.nombre,
     required this.vendedorId,
     required this.pedidos,
@@ -169,6 +182,9 @@ class _GrupoVendedorEstado extends ConsumerState<_GrupoVendedor> {
         initiallyExpanded: true,
         tilePadding: const EdgeInsets.symmetric(horizontal: 16),
         childrenPadding: EdgeInsets.zero,
+        leading: widget.numeroParada == null
+            ? null
+            : NumeroParada(numero: widget.numeroParada!),
         title: Text(
           '${widget.nombre} (${widget.pedidos.length})',
           style: theme.textTheme.titleSmall?.copyWith(
