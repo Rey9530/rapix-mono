@@ -8,6 +8,7 @@ import '../../core/proveedores_globales.dart';
 import '../../data/modelos/pedido.dart';
 import '../../widgets/boton_con_carga.dart';
 import '../../widgets/secciones_detalle_pedido.dart';
+import '../../widgets/tarjeta_total_a_cobrar.dart';
 import '../recogidas/proveedor_recogidas.dart';
 import 'proveedor_entregas.dart';
 
@@ -51,7 +52,10 @@ class _Cuerpo extends ConsumerWidget {
           const SizedBox(height: 12),
         ],
         CabeceraPedido(pedido: pedido, icono: Icons.local_shipping),
-        const SizedBox(height: 12),
+        const SizedBox(height: 6),
+        // Lo primero que ve el repartidor: cuánto cobra (o que no cobra).
+        TarjetaTotalACobrar(pedido: pedido, momento: MomentoCobro.entrega),
+        const SizedBox(height: 6),
         if (pedido.nombreCliente != null) TarjetaCliente(pedido: pedido),
         TarjetaUbicacion(
           titulo: 'Entrega',
@@ -82,9 +86,6 @@ class _Cuerpo extends ConsumerWidget {
           ),
         ),
         if (TarjetaPaquete.aplicaPara(pedido)) TarjetaPaquete(pedido: pedido),
-        TarjetaCobro(pedido: pedido),
-        if (TarjetaTotalEntrega.aplicaPara(pedido))
-          TarjetaTotalEntrega(pedido: pedido),
         if (TarjetaLineaTiempo.aplicaPara(pedido))
           TarjetaLineaTiempo(pedido: pedido),
         const SizedBox(height: 16),

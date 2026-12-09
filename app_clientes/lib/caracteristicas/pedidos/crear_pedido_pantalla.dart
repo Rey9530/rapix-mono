@@ -1318,17 +1318,25 @@ class _ResumenCostoEnvio extends StatelessWidget {
     final cargandoEnvio = preview.isLoading;
     final errorEnvio = preview.hasError;
     final costoEnvio = envioAplica ? datosPreview!.costoEnvio : 0.0;
-    final total = monto + costoEnvio;
 
+    // El repartidor cobra al destinatario solo el monto contra entrega (es
+    // lo que registra el backend y lo que se deposita al vendedor). El envío
+    // lo paga el vendedor al recoger: por eso no se suman en un «total».
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _FilaResumenCosto(etiqueta: 'Paquete', valor: formato.format(monto)),
+        _FilaResumenCosto(
+          etiqueta: 'Cobramos a tu cliente',
+          valor: formato.format(monto),
+          esTotal: true,
+        ),
         if (envioAplica || cargandoEnvio || errorEnvio) ...[
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
+          Container(height: 1, color: tokens(context).contorno),
+          const SizedBox(height: 8),
           _FilaResumenCosto(
-            etiqueta: 'Envío',
+            etiqueta: 'Envío (lo pagas tú)',
             valor: cargandoEnvio
                 ? 'Calculando…'
                 : errorEnvio
@@ -1341,14 +1349,6 @@ class _ResumenCostoEnvio extends StatelessWidget {
           const SizedBox(height: 10),
           const _NotaEnvioAlRecoger(),
         ],
-        const SizedBox(height: 8),
-        Container(height: 1, color: tokens(context).contorno),
-        const SizedBox(height: 8),
-        _FilaResumenCosto(
-          etiqueta: 'Total',
-          valor: formato.format(total),
-          esTotal: true,
-        ),
       ],
     );
   }
@@ -1418,8 +1418,9 @@ class _NotaEnvioAlRecoger extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'El envío lo cancelás al recoger. Te lo reembolsamos al '
-              'cobrarle al cliente.',
+              'El envío se lo pagas al repartidor cuando recoge el paquete. '
+              'No se le cobra a tu cliente: si quieres que lo pague él, '
+              'súmalo al monto a cobrar.',
               style: GoogleFonts.inter(
                 fontSize: 11,
                 fontWeight: FontWeight.w500,

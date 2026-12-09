@@ -301,6 +301,15 @@ Lista con filtros: `?estado=ENTREGADO&zonaId=...&desde=...&hasta=...&vendedorId=
 ### `GET /pedidos/:id` 🔒
 Retorna detalle con `eventos` (timeline) y `comprobantes`.
 
+Incluye además los **totales que debe cobrar el repartidor**, calculados con la misma regla con la que el backend registra la caja (`src/modulos/pedidos/cobros-pedido.ts`). Las apps muestran estos campos y no calculan por su cuenta:
+
+| Campo | Regla | A quién se cobra |
+|---|---|---|
+| `totalACobrarRecogida` | `costoEnvio` si `modoFacturacion = POR_ENVIO`; si no, `"0.00"` | Al vendedor, al recoger (movimiento `COBRO_RECOGIDA`) |
+| `totalACobrarEntrega` | `montoContraEntrega` si `metodoPago = CONTRA_ENTREGA`; si no, `"0.00"` | Al destinatario, al entregar (movimiento `COBRO_ENTREGA`) |
+
+Ambos son texto con dos decimales (`"19.00"`). El costo de envío **nunca** se suma a lo que paga el destinatario; `valorDeclarado` no entra en ningún cobro.
+
 ### `GET /pedidos/seguimiento/:codigoSeguimiento`
 **Público** (sin auth) — para que el cliente final consulte su pedido.
 
@@ -388,6 +397,8 @@ Cada pedido incluye `localId` y `local: { id, nombre }`, y la lista viene ordena
 
 ### `GET /repartidores/yo/entregas-pendientes` 🔒 `REPARTIDOR`
 Paquetes en punto de intercambio que el repartidor debe llevar a destino.
+
+Todas las listas de `/repartidores/yo/*` (pedidos, recogidas pendientes, entregas pendientes, activos en curso) incluyen en cada pedido `totalACobrarRecogida` y `totalACobrarEntrega` (ver `GET /pedidos/:id`).
 
 ### `POST /repartidores/yo/ubicacion` 🔒 `REPARTIDOR`
 Actualiza ubicación (se llama cada N segundos).

@@ -49,6 +49,11 @@ class Pedido with _$Pedido {
     String? modoFacturacion,
     String? costoEnvio,
     String? montoContraEntrega,
+
+    /// Montos que el repartidor debe cobrar, calculados por el backend con
+    /// la misma regla con la que registra la caja. Ver `cobro_pedido.dart`.
+    String? totalACobrarRecogida,
+    String? totalACobrarEntrega,
     DateTime? recogidoEn,
     DateTime? enIntercambioEn,
     DateTime? entregadoEn,

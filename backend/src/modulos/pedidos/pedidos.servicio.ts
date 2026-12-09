@@ -30,6 +30,11 @@ import { GeoServicio } from '../zonas/geo.servicio.js';
 import { AsignacionServicio } from './asignacion.servicio.js';
 import { CodigoSeguimientoServicio } from './codigo-seguimiento.servicio.js';
 import { GoogleMapsServicio } from './google-maps.servicio.js';
+import {
+  conTotalesDeCobro,
+  totalACobrarEntrega,
+  totalACobrarRecogida,
+} from './cobros-pedido.js';
 import { ActualizarPedidoDto } from './dto/actualizar-pedido.dto.js';
 import { CancelarPedidoDto } from './dto/cancelar-pedido.dto.js';
 import { LocalesServicio } from '../locales/locales.servicio.js';
@@ -461,7 +466,7 @@ export class PedidosServicio {
     if (!pedido)
       throw new NotFoundException({ codigo: 'PEDIDO_NO_ENCONTRADO' });
     await this.garantizarVisibilidad(usuario, pedido);
-    return pedido;
+    return conTotalesDeCobro(pedido);
   }
 
   async listarEventos(usuario: Usuario, id: string) {
@@ -734,8 +739,7 @@ export class PedidosServicio {
       dto,
       { recogidoEn: new Date() },
       async (tx, pedido, perfilRider) => {
-        const costoEnvio = Number(pedido.costoEnvio ?? 0);
-        if (pedido.modoFacturacion === 'POR_ENVIO' && costoEnvio > 0) {
+        if (totalACobrarRecogida(pedido) > 0) {
           await this.billetera.registrarMovimientoEnTx(tx, {
             repartidorId: perfilRider.id,
             pedidoId: pedido.id,
@@ -882,16 +886,12 @@ export class PedidosServicio {
         where: { id: perfil.id },
         data: { totalEntregas: { increment: 1 } },
       });
-      if (
-        pedido.metodoPago === 'CONTRA_ENTREGA' &&
-        pedido.montoContraEntrega != null &&
-        Number(pedido.montoContraEntrega) > 0
-      ) {
+      if (totalACobrarEntrega(pedido) > 0) {
         await this.billetera.registrarMovimientoEnTx(tx, {
           repartidorId: perfil.id,
           pedidoId: id,
           tipo: 'COBRO_ENTREGA',
-          monto: pedido.montoContraEntrega,
+          monto: pedido.montoContraEntrega!,
           descripcion: `Cobro contra entrega al cliente (pedido ${pedido.codigoSeguimiento})`,
         });
       }

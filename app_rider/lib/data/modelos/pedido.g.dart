@@ -33,6 +33,8 @@ _$PedidoImpl _$$PedidoImplFromJson(Map<String, dynamic> json) => _$PedidoImpl(
   modoFacturacion: json['modoFacturacion'] as String?,
   costoEnvio: json['costoEnvio'] as String?,
   montoContraEntrega: json['montoContraEntrega'] as String?,
+  totalACobrarRecogida: json['totalACobrarRecogida'] as String?,
+  totalACobrarEntrega: json['totalACobrarEntrega'] as String?,
   recogidoEn: json['recogidoEn'] == null
       ? null
       : DateTime.parse(json['recogidoEn'] as String),
@@ -78,6 +80,8 @@ Map<String, dynamic> _$$PedidoImplToJson(_$PedidoImpl instance) =>
       'modoFacturacion': instance.modoFacturacion,
       'costoEnvio': instance.costoEnvio,
       'montoContraEntrega': instance.montoContraEntrega,
+      'totalACobrarRecogida': instance.totalACobrarRecogida,
+      'totalACobrarEntrega': instance.totalACobrarEntrega,
       'recogidoEn': instance.recogidoEn?.toIso8601String(),
       'enIntercambioEn': instance.enIntercambioEn?.toIso8601String(),
       'entregadoEn': instance.entregadoEn?.toIso8601String(),

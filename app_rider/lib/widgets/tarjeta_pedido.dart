@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/modelos/cobro_pedido.dart';
 import '../data/modelos/pedido.dart';
 import 'utiles_estado_pedido.dart';
 
@@ -25,6 +26,7 @@ class TarjetaPedido extends StatelessWidget {
     final direccion = _direccionPrincipal();
     final icono = _icono();
     final primary = Theme.of(context).colorScheme.primary;
+    final cobro = _cobroPendiente();
 
     final card = Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -64,14 +66,14 @@ class TarjetaPedido extends StatelessWidget {
             ),
           ],
         ),
-        trailing: pedido.montoContraEntrega != null
+        trailing: cobro != null
             ? Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   const Text('Cobrar', style: TextStyle(fontSize: 11)),
                   Text(
-                    '\$${pedido.montoContraEntrega}',
+                    '\$${cobro.toStringAsFixed(2)}',
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 14,
@@ -85,6 +87,18 @@ class TarjetaPedido extends StatelessWidget {
 
     if (!deshabilitada) return card;
     return Opacity(opacity: 0.45, child: IgnorePointer(child: card));
+  }
+
+  /// Lo que hay que cobrar en el paso en que está el pedido: al vendedor si
+  /// está por recogerse, al destinatario si está en reparto. `null` si no se
+  /// cobra nada en ese paso (o el pedido está en tránsito o ya terminó).
+  double? _cobroPendiente() {
+    final monto = switch (pedido.estado) {
+      EstadoPedido.ASIGNADO => totalACobrarEnRecogida(pedido),
+      EstadoPedido.EN_REPARTO => totalACobrarEnEntrega(pedido),
+      _ => 0.0,
+    };
+    return monto > 0 ? monto : null;
   }
 
   String _direccionPrincipal() {

@@ -47,6 +47,11 @@ mixin _$Pedido {
   String? get modoFacturacion => throw _privateConstructorUsedError;
   String? get costoEnvio => throw _privateConstructorUsedError;
   String? get montoContraEntrega => throw _privateConstructorUsedError;
+
+  /// Montos que el repartidor debe cobrar, calculados por el backend con
+  /// la misma regla con la que registra la caja. Ver `cobro_pedido.dart`.
+  String? get totalACobrarRecogida => throw _privateConstructorUsedError;
+  String? get totalACobrarEntrega => throw _privateConstructorUsedError;
   DateTime? get recogidoEn => throw _privateConstructorUsedError;
   DateTime? get enIntercambioEn => throw _privateConstructorUsedError;
   DateTime? get entregadoEn => throw _privateConstructorUsedError;
@@ -94,6 +99,8 @@ abstract class $PedidoCopyWith<$Res> {
     String? modoFacturacion,
     String? costoEnvio,
     String? montoContraEntrega,
+    String? totalACobrarRecogida,
+    String? totalACobrarEntrega,
     DateTime? recogidoEn,
     DateTime? enIntercambioEn,
     DateTime? entregadoEn,
@@ -143,6 +150,8 @@ class _$PedidoCopyWithImpl<$Res, $Val extends Pedido>
     Object? modoFacturacion = freezed,
     Object? costoEnvio = freezed,
     Object? montoContraEntrega = freezed,
+    Object? totalACobrarRecogida = freezed,
+    Object? totalACobrarEntrega = freezed,
     Object? recogidoEn = freezed,
     Object? enIntercambioEn = freezed,
     Object? entregadoEn = freezed,
@@ -255,6 +264,14 @@ class _$PedidoCopyWithImpl<$Res, $Val extends Pedido>
                 ? _value.montoContraEntrega
                 : montoContraEntrega // ignore: cast_nullable_to_non_nullable
                       as String?,
+            totalACobrarRecogida: freezed == totalACobrarRecogida
+                ? _value.totalACobrarRecogida
+                : totalACobrarRecogida // ignore: cast_nullable_to_non_nullable
+                      as String?,
+            totalACobrarEntrega: freezed == totalACobrarEntrega
+                ? _value.totalACobrarEntrega
+                : totalACobrarEntrega // ignore: cast_nullable_to_non_nullable
+                      as String?,
             recogidoEn: freezed == recogidoEn
                 ? _value.recogidoEn
                 : recogidoEn // ignore: cast_nullable_to_non_nullable
@@ -316,6 +333,8 @@ abstract class _$$PedidoImplCopyWith<$Res> implements $PedidoCopyWith<$Res> {
     String? modoFacturacion,
     String? costoEnvio,
     String? montoContraEntrega,
+    String? totalACobrarRecogida,
+    String? totalACobrarEntrega,
     DateTime? recogidoEn,
     DateTime? enIntercambioEn,
     DateTime? entregadoEn,
@@ -364,6 +383,8 @@ class __$$PedidoImplCopyWithImpl<$Res>
     Object? modoFacturacion = freezed,
     Object? costoEnvio = freezed,
     Object? montoContraEntrega = freezed,
+    Object? totalACobrarRecogida = freezed,
+    Object? totalACobrarEntrega = freezed,
     Object? recogidoEn = freezed,
     Object? enIntercambioEn = freezed,
     Object? entregadoEn = freezed,
@@ -476,6 +497,14 @@ class __$$PedidoImplCopyWithImpl<$Res>
             ? _value.montoContraEntrega
             : montoContraEntrega // ignore: cast_nullable_to_non_nullable
                   as String?,
+        totalACobrarRecogida: freezed == totalACobrarRecogida
+            ? _value.totalACobrarRecogida
+            : totalACobrarRecogida // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        totalACobrarEntrega: freezed == totalACobrarEntrega
+            ? _value.totalACobrarEntrega
+            : totalACobrarEntrega // ignore: cast_nullable_to_non_nullable
+                  as String?,
         recogidoEn: freezed == recogidoEn
             ? _value.recogidoEn
             : recogidoEn // ignore: cast_nullable_to_non_nullable
@@ -531,6 +560,8 @@ class _$PedidoImpl implements _Pedido {
     this.modoFacturacion,
     this.costoEnvio,
     this.montoContraEntrega,
+    this.totalACobrarRecogida,
+    this.totalACobrarEntrega,
     this.recogidoEn,
     this.enIntercambioEn,
     this.entregadoEn,
@@ -593,6 +624,13 @@ class _$PedidoImpl implements _Pedido {
   final String? costoEnvio;
   @override
   final String? montoContraEntrega;
+
+  /// Montos que el repartidor debe cobrar, calculados por el backend con
+  /// la misma regla con la que registra la caja. Ver `cobro_pedido.dart`.
+  @override
+  final String? totalACobrarRecogida;
+  @override
+  final String? totalACobrarEntrega;
   @override
   final DateTime? recogidoEn;
   @override
@@ -606,7 +644,7 @@ class _$PedidoImpl implements _Pedido {
 
   @override
   String toString() {
-    return 'Pedido(id: $id, codigoSeguimiento: $codigoSeguimiento, estado: $estado, vendedorId: $vendedorId, nombreVendedor: $nombreVendedor, localId: $localId, nombreLocal: $nombreLocal, nombreCliente: $nombreCliente, telefonoCliente: $telefonoCliente, emailCliente: $emailCliente, direccionOrigen: $direccionOrigen, latitudOrigen: $latitudOrigen, longitudOrigen: $longitudOrigen, notasOrigen: $notasOrigen, direccionDestino: $direccionDestino, latitudDestino: $latitudDestino, longitudDestino: $longitudDestino, notasDestino: $notasDestino, descripcionPaquete: $descripcionPaquete, pesoPaqueteKg: $pesoPaqueteKg, valorDeclarado: $valorDeclarado, urlFotoPaquete: $urlFotoPaquete, metodoPago: $metodoPago, modoFacturacion: $modoFacturacion, costoEnvio: $costoEnvio, montoContraEntrega: $montoContraEntrega, recogidoEn: $recogidoEn, enIntercambioEn: $enIntercambioEn, entregadoEn: $entregadoEn, creadoEn: $creadoEn, actualizadoEn: $actualizadoEn)';
+    return 'Pedido(id: $id, codigoSeguimiento: $codigoSeguimiento, estado: $estado, vendedorId: $vendedorId, nombreVendedor: $nombreVendedor, localId: $localId, nombreLocal: $nombreLocal, nombreCliente: $nombreCliente, telefonoCliente: $telefonoCliente, emailCliente: $emailCliente, direccionOrigen: $direccionOrigen, latitudOrigen: $latitudOrigen, longitudOrigen: $longitudOrigen, notasOrigen: $notasOrigen, direccionDestino: $direccionDestino, latitudDestino: $latitudDestino, longitudDestino: $longitudDestino, notasDestino: $notasDestino, descripcionPaquete: $descripcionPaquete, pesoPaqueteKg: $pesoPaqueteKg, valorDeclarado: $valorDeclarado, urlFotoPaquete: $urlFotoPaquete, metodoPago: $metodoPago, modoFacturacion: $modoFacturacion, costoEnvio: $costoEnvio, montoContraEntrega: $montoContraEntrega, totalACobrarRecogida: $totalACobrarRecogida, totalACobrarEntrega: $totalACobrarEntrega, recogidoEn: $recogidoEn, enIntercambioEn: $enIntercambioEn, entregadoEn: $entregadoEn, creadoEn: $creadoEn, actualizadoEn: $actualizadoEn)';
   }
 
   @override
@@ -663,6 +701,10 @@ class _$PedidoImpl implements _Pedido {
                 other.costoEnvio == costoEnvio) &&
             (identical(other.montoContraEntrega, montoContraEntrega) ||
                 other.montoContraEntrega == montoContraEntrega) &&
+            (identical(other.totalACobrarRecogida, totalACobrarRecogida) ||
+                other.totalACobrarRecogida == totalACobrarRecogida) &&
+            (identical(other.totalACobrarEntrega, totalACobrarEntrega) ||
+                other.totalACobrarEntrega == totalACobrarEntrega) &&
             (identical(other.recogidoEn, recogidoEn) ||
                 other.recogidoEn == recogidoEn) &&
             (identical(other.enIntercambioEn, enIntercambioEn) ||
@@ -705,6 +747,8 @@ class _$PedidoImpl implements _Pedido {
     modoFacturacion,
     costoEnvio,
     montoContraEntrega,
+    totalACobrarRecogida,
+    totalACobrarEntrega,
     recogidoEn,
     enIntercambioEn,
     entregadoEn,
@@ -754,6 +798,8 @@ abstract class _Pedido implements Pedido {
     final String? modoFacturacion,
     final String? costoEnvio,
     final String? montoContraEntrega,
+    final String? totalACobrarRecogida,
+    final String? totalACobrarEntrega,
     final DateTime? recogidoEn,
     final DateTime? enIntercambioEn,
     final DateTime? entregadoEn,
@@ -815,6 +861,13 @@ abstract class _Pedido implements Pedido {
   String? get costoEnvio;
   @override
   String? get montoContraEntrega;
+
+  /// Montos que el repartidor debe cobrar, calculados por el backend con
+  /// la misma regla con la que registra la caja. Ver `cobro_pedido.dart`.
+  @override
+  String? get totalACobrarRecogida;
+  @override
+  String? get totalACobrarEntrega;
   @override
   DateTime? get recogidoEn;
   @override

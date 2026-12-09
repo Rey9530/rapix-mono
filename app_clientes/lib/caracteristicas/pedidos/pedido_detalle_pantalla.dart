@@ -702,7 +702,7 @@ class _SeccionDesglose extends StatelessWidget {
     final costo = pedido.costoEnvio ?? pedido.tarifaTotal;
     final esContraEntrega = pedido.metodoPago == 'CONTRA_ENTREGA';
     final monto = pedido.montoContraEntrega;
-    final mostrarTotal = esContraEntrega && costo != null && monto != null;
+    final envioLoPagaElVendedor = pedido.modoFacturacion == 'POR_ENVIO';
 
     return Container(
       decoration: BoxDecoration(
@@ -714,24 +714,22 @@ class _SeccionDesglose extends StatelessWidget {
       child: Column(
         children: [
           _CabeceraSeccion(etiqueta: 'DESGLOSE'),
-          if (costo != null)
-            _FilaDato(
-              icono: Icons.local_shipping_outlined,
-              etiqueta: 'COSTO DE ENVÍO',
-              valor: formato.format(costo),
-            ),
+          // Al destinatario solo se le cobra el monto contra entrega; el
+          // envío lo paga el vendedor al recoger. No se suman en un total.
           if (esContraEntrega && monto != null)
             _FilaDato(
               icono: Icons.payments_outlined,
-              etiqueta: 'MONTO CONTRA ENTREGA',
+              etiqueta: 'SE COBRA A TU CLIENTE',
               valor: formato.format(monto),
-            ),
-          if (mostrarTotal)
-            _FilaDato(
-              icono: Icons.calculate_outlined,
-              etiqueta: 'TOTAL A COBRAR',
-              valor: formato.format(costo + monto),
               destacado: true,
+            ),
+          if (costo != null)
+            _FilaDato(
+              icono: Icons.local_shipping_outlined,
+              etiqueta: envioLoPagaElVendedor
+                  ? 'ENVÍO (LO PAGAS TÚ AL RECOGER)'
+                  : 'COSTO DE ENVÍO',
+              valor: formato.format(costo),
             ),
           if (pedido.modoFacturacion != null)
             _FilaDato(

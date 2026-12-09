@@ -14,6 +14,7 @@ import {
   ClavePlantilla,
   renderizarPlantilla,
 } from '../notificaciones/plantillas/es.js';
+import { conTotalesDeCobro } from '../pedidos/cobros-pedido.js';
 import { ActualizarUbicacionDto } from './dto/actualizar-ubicacion.dto.js';
 import { AvisoLlegadaTiendaDto } from './dto/aviso-llegada-tienda.dto.js';
 import { CrearPerfilRepartidorDto } from './dto/crear-perfil-repartidor.dto.js';
@@ -34,6 +35,12 @@ export interface EventoUbicacion {
  * corte se recogen a menudo la víspera). Con 0 solo se verían los del día.
  */
 export const DIAS_ANTICIPACION_RECOGIDA = 1;
+
+type TipoListaRepartidor =
+  | 'todos'
+  | 'recogidas-pendientes'
+  | 'entregas-pendientes'
+  | 'activos-en-curso';
 
 @Injectable()
 export class RepartidoresServicio {
@@ -232,13 +239,18 @@ export class RepartidoresServicio {
     });
   }
 
-  async pedidosDeRepartidor(
+  /**
+   * Pedidos del repartidor, cada uno con `totalACobrarRecogida` y
+   * `totalACobrarEntrega`: la app muestra esos montos y no calcula.
+   */
+  async pedidosDeRepartidor(usuarioId: string, tipo: TipoListaRepartidor) {
+    const pedidos = await this.consultarPedidosDeRepartidor(usuarioId, tipo);
+    return pedidos.map((pedido) => conTotalesDeCobro(pedido));
+  }
+
+  private async consultarPedidosDeRepartidor(
     usuarioId: string,
-    tipo:
-      | 'todos'
-      | 'recogidas-pendientes'
-      | 'entregas-pendientes'
-      | 'activos-en-curso',
+    tipo: TipoListaRepartidor,
   ) {
     const perfil = await this.perfilDeUsuario(usuarioId);
     if (tipo === 'recogidas-pendientes') {

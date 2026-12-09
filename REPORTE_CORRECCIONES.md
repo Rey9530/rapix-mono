@@ -14,7 +14,7 @@ Rama: `feat/correcciones-dic-2026` (sin push, un commit por ítem). Todo se prob
 | C3 – Historial con fechas desordenadas | Bug | ✅ Completado (con una decisión pendiente sobre la anticipación de las recogidas) |
 | C7 – Comprobantes de entrega no se ven en la app del cliente | Bug (solicitado el 8 dic) | ✅ Completado |
 | A1 – Deshabilitar repartidores por zona para la asignación | Bug + mejora (solicitado el 8 dic) | ✅ Completado (requiere volver a guardar la zona tras desplegar) |
-| R3 – Un solo «Total a cobrar» | Mejora | ⏳ Bloqueado: falta una decisión de negocio (ver «Decisiones pendientes») |
+| R3 – Un solo «Total a cobrar» | Mejora | ✅ Hecho (opción A: solo el monto contra entrega) |
 | C1 – Limitar notificaciones al vendedor | Mejora | ✅ Completado |
 | C2 – Nombre del destinatario en plantillas | Mejora | ✅ Completado |
 | C4 – Múltiples locales | Mejora | ✅ Completado (ver notas de despliegue y puntos impactados) |
@@ -588,11 +588,68 @@ Evidencia (datos de prueba, fuera de git): `entorno-local/generado/capturas/c4-0
 
 ---
 
+## R3 – Un solo «Total a cobrar» en la entrega
+
+**Situación anterior**
+
+En el detalle de entrega el repartidor veía dos tarjetas y hasta cinco montos: «Debes cobrar al vendedor», método de pago, modo de facturación, costo de envío, «A cobrar al cliente» y, debajo, un «Total a cobrar» que **sumaba envío + valor declarado + monto contra entrega**. Ese total no coincidía con lo que el backend registra en la caja:
+
+| Pedido | Backend (caja y depósito) | App del repartidor |
+|---|---|---|
+| `DEL-2026-00043` (contra entrega $19, envío $3) | $19.00 | $22.00 |
+| Pedido prepagado con envío $3 | $0.00 | «Total a cobrar $3.00» |
+
+Además, la lista mostraba «Cobrar $monto» en cualquier pedido con monto, sin mirar el método de pago ni el paso (en la recogida enseñaba lo que se cobra en la entrega). La app del cliente repetía el error: al crear un pedido mostraba «Total = paquete + envío» con la nota «Te lo reembolsamos al cobrarle al cliente», y en el detalle un «TOTAL A COBRAR» con la misma suma.
+
+**Decisión (9 dic 2026): opción A.** El repartidor cobra al destinatario **solo el monto contra entrega**, que es lo que el backend ya registraba y deposita al vendedor. El envío lo paga el vendedor al recoger. No cambia ninguna regla de caja ni de depósitos: se corrige lo que muestran las apps.
+
+**Qué se hizo**
+
+*Backend*
+
+- `src/modulos/pedidos/cobros-pedido.ts`: la regla vive en un solo sitio. `totalACobrarEntrega` = monto contra entrega si el pago es `CONTRA_ENTREGA`; `totalACobrarRecogida` = costo de envío si se factura `POR_ENVIO`.
+- `recoger()` y `entregar()` usan esas funciones para decidir los movimientos `COBRO_RECOGIDA` y `COBRO_ENTREGA` (mismo comportamiento que antes, ahora sin duplicar la condición).
+- `GET /pedidos/:id` y todas las listas de `/repartidores/yo/*` devuelven `totalACobrarRecogida` y `totalACobrarEntrega` (texto con dos decimales). La app muestra ese valor y no calcula.
+
+*App del repartidor*
+
+- Un único bloque `TarjetaTotalACobrar`, justo debajo de la cabecera del pedido: **«Total a cobrar $X»** en grande, con una línea que dice a quién («Al destinatario, al entregar»), o **«No se cobra nada en esta entrega»**. Sin subtotales. Se eliminaron `TarjetaCobro` y `TarjetaTotalEntrega`.
+- El detalle de recogida usa el mismo bloque con lo que se cobra al vendedor («Al vendedor, antes de marcar como recogido») o «No se cobra nada en esta recogida».
+- La lista muestra «Cobrar» solo cuando hay algo que cobrar en el paso actual: al vendedor si el pedido está por recogerse, al destinatario si está en reparto.
+- Si la respuesta viniera de un backend anterior sin los campos nuevos, la app aplica la misma regla (nunca suma el envío).
+
+*App del cliente*
+
+- Crear pedido: «Cobramos a tu cliente $X» destacado y, aparte, «Envío (lo pagas tú) $Y». Se quitó la fila «Total» y la nota del reembolso; la nueva dice que el envío no se le cobra al cliente y que, si quiere trasladarlo, lo sume al monto a cobrar.
+- Detalle del pedido: «SE COBRA A TU CLIENTE» destacado y «ENVÍO (LO PAGAS TÚ AL RECOGER)»; se quitó «TOTAL A COBRAR».
+
+**Cómo se probó**
+
+| Prueba | Resultado |
+|---|---|
+| Backend: `yarn test` | 94 pruebas en 9 archivos, todas pasan (10 nuevas en `cobros-pedido.spec.ts`: contra entrega, prepagado, paquete recargado, montos nulos, cero o ilegibles, `Decimal` de Prisma) |
+| HTTP contra el backend local: `entorno-local/scripts/probar-cobros.py` | Los **89 pedidos de la copia**: el total que devuelve el API coincide con la regla y con lo registrado en caja (58 pedidos con cobro de entrega y 74 con cobro de recogida). 73 contra entrega → cobra; 16 prepagados → no cobra. Sin token → `401`. Las tres listas del repartidor traen ambos totales |
+| Ciclo completo por HTTP con un pedido de prueba (contra entrega $19, envío $3) | Antes de recoger: `recogida=3.00`, `entrega=19.00`. Tras recoger, la caja registra `COBRO_RECOGIDA 3.00`; tras entregar, `COBRO_ENTREGA 19.00`. Los dos avisos al vendedor quedaron en `[DRY-RUN]`; la guardia de red no registró intentos de salida |
+| App del repartidor: `flutter analyze` y `flutter test` | Sin incidencias; 85 pruebas (15 nuevas en `cobro_pedido_test.dart`, incluidas las que comprueban que no aparece ningún subtotal) |
+| App del cliente: `flutter test` | 93 pruebas pasan; `flutter analyze` con las 9 incidencias que ya había |
+| Emulador, app del repartidor | Seis entregas reales contra entrega: el «Cobrar» de la lista coincide con el monto de la base (`DEL-2026-00019` $40.00, `-00020` $28.00, `-00038` $270.00, `-00054` $9.00, `-00076` $30.50, `-00091` $15.00). Detalle `DEL-2026-00020`: «Total a cobrar: $28.00». Pedido de prueba contra entrega: «$19.00». Pedido de prueba prepagado: «No se cobra nada en esta entrega». Recogida `DEL-2026-00093`: «Total a cobrar: $3.00» (antes la lista mostraba ahí los $12.00 de la entrega) |
+| Emulador, app del cliente | Crear pedido: «Cobramos a tu cliente» + «Envío (lo pagas tú)» sin fila de total. Detalle del pedido de prueba: «SE COBRA A TU CLIENTE $19.00» y «ENVÍO (LO PAGAS TÚ AL RECOGER) $3.00» |
+
+Capturas (fuera de git, solo con datos de prueba): `entorno-local/generado/capturas/r3-01-contra-entrega-total-s.jpg`, `r3-02-prepagado-no-se-cobra-s.jpg`, `r3-03-cliente-resumen-crear-s.jpg`. Los pedidos de prueba se borraron al terminar.
+
+**Pendiente / límites**
+
+- En la copia solo existen dos combinaciones: contra entrega + por envío (73) y prepagado + por envío (16). Paquete recargado, `TARJETA` y `TRANSFERENCIA` están cubiertos solo por pruebas unitarias.
+- El caso «envío pagado por el destinatario» que menciona el encargo **no existe en el sistema**: no hay campo ni regla para ello. Con la opción A, el vendedor que quiera trasladar el envío lo suma al monto a cobrar (la app se lo indica). Si se quiere como opción explícita al crear el pedido, es un cambio de modelo, caja y depósitos.
+- 7 de los 58 pedidos con cobro de entrega en caja figuran hoy como asignados o en reparto: son los que el script local de R2 reactivó para tener datos de ruta, no un defecto del sistema.
+- El admin no cambia: su detalle de pedido muestra los campos por separado y no calculaba ningún total.
+
+---
+
 ## Decisiones pendientes
 
 | Ítem | Decisión |
 |---|---|
-| **R3** | **¿Cuánto cobra el rider al destinatario en un pedido contra entrega?** Hoy hay dos reglas distintas en el sistema. Ejemplo `DEL-2026-00043` (monto $19, envío $3): el backend registra en la caja del rider y deposita al vendedor **$19**; la app del cliente («Total a cobrar») y la app del repartidor muestran **$22**. R3 pide un solo total que coincida con el backend, pero cambiar lo que ve el rider cambia lo que cobra en la calle. Opción A: $19 (regla del backend; se corrigen los textos de las dos apps). Opción B: $22 (regla de las apps; hay que cambiar caja, cierre y depósitos del backend) |
 | R2 | Qué hacer con los pedidos sin coordenadas de destino (ver sección R2) |
 | C3 | Con cuánta anticipación ve el rider una recogida programada (ver sección C3) |
 | A1 | Si la marca «Primario» debe dar prioridad en la asignación automática |
