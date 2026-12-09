@@ -110,7 +110,8 @@ export class ZonasControlador {
   @Post(':id/repartidores')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Asignar repartidores a la zona (reemplaza/actualiza)',
+    summary:
+      'Define los repartidores de la zona (reemplaza la lista; permite deshabilitarlos sin quitarlos)',
   })
   asignarRepartidores(
     @Param('id', ParseUUIDPipe) id: string,

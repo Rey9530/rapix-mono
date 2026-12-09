@@ -49,6 +49,7 @@ export interface ZonaRepartidor {
   codigo: string;
   nombre: string;
   esPrimaria: boolean;
+  activo: boolean;
 }
 
 export interface PerfilRepartidor {

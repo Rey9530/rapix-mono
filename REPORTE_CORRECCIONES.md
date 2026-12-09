@@ -13,7 +13,7 @@ Rama: `feat/correcciones-dic-2026` (sin push, un commit por ítem). Todo se prob
 | R2 – El mapa no muestra la ruta | Bug | ✅ Completado (con una decisión pendiente sobre pedidos sin coordenadas) |
 | C3 – Historial con fechas desordenadas | Bug | ✅ Completado (con una decisión pendiente sobre la anticipación de las recogidas) |
 | C7 – Comprobantes de entrega no se ven en la app del cliente | Bug (solicitado el 8 dic) | ✅ Completado |
-| A1 – Deshabilitar repartidores por zona para la asignación | Bug + mejora (solicitado el 8 dic) | ⏳ Pendiente |
+| A1 – Deshabilitar repartidores por zona para la asignación | Bug + mejora (solicitado el 8 dic) | ✅ Completado (requiere volver a guardar la zona tras desplegar) |
 | R3 – Un solo «Total a cobrar» | Mejora | ⏳ Pendiente |
 | C1 – Limitar notificaciones al vendedor | Mejora | ⏳ Pendiente |
 | C2 – Nombre del destinatario en plantillas | Mejora | ⏳ Pendiente |
@@ -322,3 +322,58 @@ Evidencia (fuera de git): capturas `comp-01-antes`, `comp-02-despues`, `comp-03-
 - Solo requiere publicar una nueva versión de la app; el backend no cambia.
 - La app muestra la foto. La firma y el nombre de quien recibió, que el backend también guarda, siguen sin mostrarse (tampoco los muestra el admin).
 - En la copia local las fotos de entregas reales no existen (solo se restauró la base de datos, no el almacenamiento), así que se probó con la foto tomada en la prueba de R1.
+
+---
+
+## A1 – Un repartidor deshabilitado seguía recibiendo pedidos (asignación por zona)
+
+*Solicitado el 8 de diciembre, durante el trabajo.*
+
+**Reproducción (antes de tocar código)**
+
+En la copia local la zona tiene dos repartidores reales. Con una petición idéntica a la que hace el panel al guardar el diálogo «Repartidores» de la zona dejando marcado **solo a uno**:
+
+- el backend respondió «1 asignado», pero el repartidor desmarcado **siguió perteneciendo a la zona**;
+- al crear 4 pedidos de prueba, las 4 entregas se asignaron al repartidor desmarcado.
+
+**Causa raíz**
+
+1. `POST /zonas/:id/repartidores` solo añadía o actualizaba a los repartidores marcados; **nunca quitaba a los desmarcados**. El panel mostraba «asignación guardada» y el repartidor seguía siendo candidato.
+2. La asignación automática elige, entre los repartidores de la zona, al que tiene menos pedidos activos. Con dos candidatos la carga se va alternando, y por eso parecía aleatorio.
+3. La asignación tampoco miraba el estado del usuario: un repartidor **inactivo o suspendido** también podía recibir pedidos.
+4. No existía ninguna forma de deshabilitar a un repartidor en una zona sin quitarlo. El único interruptor («disponible») lo controla el propio repartidor y hoy no se usa.
+
+**Cambios**
+
+- **Backend**
+  - Guardar los repartidores de una zona ahora **reemplaza la lista**: quien se desmarca sale de la zona.
+  - Nuevo estado por repartidor y zona (`ZonaRepartidor.activo`, migración `20261208130000_agregar_activo_a_zona_repartidor`): deshabilitado, el repartidor sigue vinculado a la zona pero la asignación automática **no lo toma en cuenta**. El primario de la zona no puede quedar deshabilitado.
+  - La asignación automática (de recogida y de entrega) solo considera repartidores habilitados en la zona, con usuario activo y disponibles.
+- **Admin**
+  - En *Zonas → Repartidores* hay un interruptor **«Recibe pedidos»** por repartidor. El texto del diálogo explica la diferencia entre desmarcar (quitar de la zona) y apagar el interruptor (deshabilitar). Si nadie recibe pedidos en la zona, lo advierte.
+  - El estado «deshabilitado en la zona» se ve también en la ficha del repartidor y en los diálogos de asignación manual.
+
+**Cómo se probó**
+
+| Prueba | Resultado |
+|---|---|
+| Antes: guardar la zona con un solo repartidor marcado y crear 4 pedidos | El desmarcado sigue en la zona y recibe las 4 entregas |
+| Deshabilitar al repartidor y crear 4 pedidos | 0 recogidas y 0 entregas para él; todo va al otro repartidor |
+| Rehabilitarlo y crear 4 pedidos (control) | Vuelve a recibir (4 entregas) |
+| Desmarcarlo y crear 4 pedidos | Sale de la zona; 0 pedidos para él |
+| Suspender su usuario y crear 4 pedidos | 0 pedidos para él |
+| Guardar sin indicar deshabilitados | Cada repartidor conserva su estado |
+| Validaciones de `POST /zonas/:id/repartidores` | `400` (deshabilitado fuera de la lista, primario deshabilitado, lista vacía, id inválido, repartidor inexistente) · `404` zona inexistente · `401` sin token · `403` con rol vendedor |
+| En el panel: apagar «Recibe pedidos», guardar y reabrir | Mensaje «3 repartidor(es) en la zona, 1 deshabilitado(s)»; al reabrir sigue apagado y no puede marcarse como primario |
+| En el panel: desmarcar y guardar | «2 repartidor(es) en la zona, 1 quitado(s)» y desaparece de la zona |
+| Pruebas unitarias del backend | 7 nuevas; 38 en verde |
+
+Todos los pedidos de las pruebas eran de la tienda de prueba y se borraron al terminar; las notificaciones quedaron en `[DRY-RUN]`. La prueba del panel se automatiza con `entorno-local/scripts/admin-zona-repartidores.mjs`.
+
+**Pendiente / límites**
+
+- **Tras desplegar hay que volver a guardar la zona en el panel** con el repartidor desmarcado o deshabilitado: en producción sigue vinculado, porque el guardado anterior no lo quitó.
+- Deshabilitar o quitar a un repartidor **no reasigna los pedidos que ya tiene**; se reasignan a mano desde el panel.
+- La asignación manual sigue permitiendo elegir a un repartidor deshabilitado (es una decisión explícita del administrador); el panel lo señala con una etiqueta.
+- Si ningún repartidor de la zona recibe pedidos, los pedidos nuevos quedan en «pendiente de asignación».
+- La marca «Primario» sigue sin influir en la asignación automática (reparte por carga). Si se quiere que el primario tenga prioridad, es un cambio pequeño; no se hizo por no haberse pedido.

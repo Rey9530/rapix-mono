@@ -88,12 +88,19 @@ export class ZonaRepartidorDto {
   @ApiProperty()
   esPrimaria!: boolean;
 
+  @ApiProperty({
+    description:
+      'false si el repartidor está deshabilitado en esta zona (no recibe pedidos por asignación automática).',
+  })
+  activo!: boolean;
+
   static desde(zr: ZonaRepartidor & { zona: Zona }): ZonaRepartidorDto {
     const dto = new ZonaRepartidorDto();
     dto.zonaId = zr.zonaId;
     dto.codigo = zr.zona.codigo;
     dto.nombre = zr.zona.nombre;
     dto.esPrimaria = zr.esPrimaria;
+    dto.activo = zr.activo;
     return dto;
   }
 }

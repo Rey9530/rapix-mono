@@ -171,10 +171,19 @@ Lista todas las zonas activas.
 ### `DELETE /zonas/:id` 🔒 `ADMIN`
 
 ### `POST /zonas/:id/repartidores` 🔒 `ADMIN`
-Asigna repartidores a una zona.
+Define los repartidores de una zona. `repartidorIds` es la **lista completa**: los repartidores que estaban en la zona y no vienen se quitan de ella.
 ```json
-{ "repartidorIds": ["uuid1", "uuid2"], "repartidorPrimarioId": "uuid1" }
+{
+  "repartidorIds": ["uuid1", "uuid2"],
+  "repartidorPrimarioId": "uuid1",
+  "repartidorInactivoIds": ["uuid2"]
+}
 ```
+- `repartidorInactivoIds` (opcional): repartidores de `repartidorIds` que quedan **deshabilitados** en la zona; siguen vinculados pero la asignación automática no los toma en cuenta. Si se omite, cada uno conserva su estado. El primario no puede estar deshabilitado.
+
+**Response** `200`: `{ "asignados": 2, "quitados": 0, "inactivos": 1 }`. Errores: `400` (id inexistente, inactivo fuera de la lista, primario deshabilitado), `404` (zona).
+
+`GET /zonas/:id/repartidores` y `GET /repartidores` incluyen `activo` por zona.
 
 ### `GET /zonas/resolver?lat=14.63&lng=-90.51` 🔒
 Dado un punto, retorna la zona que lo contiene (vía `ST_Contains` PostGIS).

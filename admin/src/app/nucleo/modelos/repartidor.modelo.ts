@@ -18,6 +18,8 @@ export interface PerfilRepartidor {
     codigo: string;
     nombre: string;
     esPrimaria: boolean;
+    // false = deshabilitado en esa zona: no recibe pedidos automáticos.
+    activo: boolean;
   }>;
 }
 
@@ -34,4 +36,6 @@ export interface RepartidorDeZona {
   calificacion: number;
   totalEntregas: number;
   esPrimaria: boolean;
+  // false = deshabilitado en la zona: no recibe pedidos automáticos.
+  activo: boolean;
 }

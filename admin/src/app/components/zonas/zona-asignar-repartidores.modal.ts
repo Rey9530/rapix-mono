@@ -31,6 +31,9 @@ export class ZonaAsignarRepartidoresModal implements OnInit {
 
   // Estado: id repartidor → seleccionado.
   seleccionados = new Set<string>();
+  // Seleccionados que quedan en la zona pero deshabilitados: la asignación
+  // automática no los toma en cuenta.
+  inactivos = new Set<string>();
   primarioId = "";
 
   ngOnInit(): void {
@@ -42,7 +45,8 @@ export class ZonaAsignarRepartidoresModal implements OnInit {
           const enZona = r.zonas?.find((z) => z.id === this.zonaId);
           if (enZona) {
             this.seleccionados.add(r.id);
-            if (enZona.esPrimaria) this.primarioId = r.id;
+            if (enZona.activo === false) this.inactivos.add(r.id);
+            else if (enZona.esPrimaria) this.primarioId = r.id;
           }
         });
         this.cargando.set(false);
@@ -66,12 +70,32 @@ export class ZonaAsignarRepartidoresModal implements OnInit {
       this.seleccionados.add(id);
     } else {
       this.seleccionados.delete(id);
+      this.inactivos.delete(id);
       if (this.primarioId === id) this.primarioId = "";
     }
   }
 
+  estaHabilitado(id: string): boolean {
+    return this.seleccionados.has(id) && !this.inactivos.has(id);
+  }
+
+  alAlternarHabilitado(id: string, event: Event): void {
+    const habilitado = (event.target as HTMLInputElement).checked;
+    if (habilitado) {
+      this.inactivos.delete(id);
+    } else {
+      this.inactivos.add(id);
+      // Un repartidor deshabilitado no puede ser el primario de la zona.
+      if (this.primarioId === id) this.primarioId = "";
+    }
+  }
+
+  get totalHabilitados(): number {
+    return this.seleccionados.size - this.inactivos.size;
+  }
+
   alElegirPrimario(id: string): void {
-    if (!this.seleccionados.has(id)) return;
+    if (!this.estaHabilitado(id)) return;
     this.primarioId = id;
   }
 
@@ -89,12 +113,16 @@ export class ZonaAsignarRepartidoresModal implements OnInit {
       .asignarRepartidores(this.zonaId, {
         repartidorIds: Array.from(this.seleccionados),
         repartidorPrimarioId: this.primarioId || undefined,
+        repartidorInactivoIds: Array.from(this.inactivos),
       })
       .subscribe({
         next: (res) => {
-          this.toast.success(
-            `${res.asignados} repartidor(es) asignado(s) a la zona.`,
-          );
+          const partes = [`${res.asignados} repartidor(es) en la zona`];
+          if (res.inactivos > 0) {
+            partes.push(`${res.inactivos} deshabilitado(s)`);
+          }
+          if (res.quitados > 0) partes.push(`${res.quitados} quitado(s)`);
+          this.toast.success(`${partes.join(", ")}.`);
           this.modal.close("asignados");
         },
         error: (e) => {

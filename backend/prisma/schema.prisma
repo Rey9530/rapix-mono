@@ -418,6 +418,9 @@ model ZonaRepartidor {
   repartidorId String
   zonaId       String
   esPrimaria   Boolean  @default(false)
+  /// false = el repartidor sigue vinculado a la zona pero no recibe pedidos
+  /// por asignación automática.
+  activo       Boolean  @default(true)
   creadoEn     DateTime @default(now())
 
   repartidor PerfilRepartidor @relation(fields: [repartidorId], references: [id], onDelete: Cascade)

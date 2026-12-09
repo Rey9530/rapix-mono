@@ -93,6 +93,13 @@
                   @if (r.esPrimaria) {
                     <span class="badge bg-primary ms-1">primario</span>
                   }
+                  @if (r.activo === false) {
+                    <span
+                      class="badge bg-secondary ms-1"
+                      title="No recibe pedidos por asignación automática en esta zona"
+                      >deshabilitado en la zona</span
+                    >
+                  }
                 </div>
                 <div class="small text-muted">
                   {{ r.tipoVehiculo }} · ⭐ {{ r.calificacion }} ·

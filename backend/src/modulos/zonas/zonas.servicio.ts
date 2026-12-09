@@ -218,13 +218,20 @@ export class ZonasServicio {
       calificacion: f.repartidor.calificacion,
       totalEntregas: f.repartidor.totalEntregas,
       esPrimaria: f.esPrimaria,
+      activo: f.activo,
     }));
   }
 
+  /**
+   * Deja en la zona exactamente los repartidores de `dto.repartidorIds`:
+   * crea o actualiza los que vienen y **quita** los que estaban y ya no
+   * vienen. Con `repartidorInactivoIds` se marca cuáles quedan vinculados
+   * pero deshabilitados para la asignación automática.
+   */
   async asignarRepartidores(
     zonaId: string,
     dto: AsignarRepartidoresAZonaDto,
-  ): Promise<{ asignados: number }> {
+  ): Promise<{ asignados: number; quitados: number; inactivos: number }> {
     const zona = await this.prisma.zona.findUnique({ where: { id: zonaId } });
     if (!zona) throw new NotFoundException('Zona no encontrada');
 
@@ -245,13 +252,42 @@ export class ZonasServicio {
       );
     }
 
+    const inactivos = dto.repartidorInactivoIds
+      ? new Set(dto.repartidorInactivoIds)
+      : null;
+    if (inactivos) {
+      for (const id of inactivos) {
+        if (!dto.repartidorIds.includes(id)) {
+          throw new BadRequestException(
+            'repartidorInactivoIds debe estar incluido en repartidorIds',
+          );
+        }
+      }
+      if (dto.repartidorPrimarioId && inactivos.has(dto.repartidorPrimarioId)) {
+        throw new BadRequestException(
+          'El repartidor primario no puede estar deshabilitado en la zona',
+        );
+      }
+    }
+
+    let quitados = 0;
     await this.prisma.$transaction(async (tx) => {
+      // La lista recibida es la definitiva: quien no viene sale de la zona.
+      // (Antes solo se añadía y un repartidor desmarcado seguía recibiendo
+      // pedidos.)
+      const eliminados = await tx.zonaRepartidor.deleteMany({
+        where: { zonaId, repartidorId: { notIn: dto.repartidorIds } },
+      });
+      quitados = eliminados.count;
+
       for (const repartidorId of dto.repartidorIds) {
         const esPrimaria = dto.repartidorPrimarioId === repartidorId;
+        // Sin `repartidorInactivoIds` se conserva el estado que ya tuviera.
+        const activo = inactivos ? !inactivos.has(repartidorId) : undefined;
         await tx.zonaRepartidor.upsert({
           where: { repartidorId_zonaId: { repartidorId, zonaId } },
-          update: { esPrimaria },
-          create: { repartidorId, zonaId, esPrimaria },
+          update: { esPrimaria, ...(activo === undefined ? {} : { activo }) },
+          create: { repartidorId, zonaId, esPrimaria, activo: activo ?? true },
         });
       }
       // Si hay un primario declarado, desmarcar el resto de la zona.
@@ -263,7 +299,14 @@ export class ZonasServicio {
       }
     });
 
-    return { asignados: dto.repartidorIds.length };
+    const totalInactivos = await this.prisma.zonaRepartidor.count({
+      where: { zonaId, activo: false },
+    });
+    return {
+      asignados: dto.repartidorIds.length,
+      quitados,
+      inactivos: totalInactivos,
+    };
   }
 
   /**

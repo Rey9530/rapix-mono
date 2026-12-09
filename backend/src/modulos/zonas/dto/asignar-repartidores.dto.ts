@@ -4,7 +4,8 @@ import { ArrayMinSize, IsArray, IsOptional, IsUUID } from 'class-validator';
 export class AsignarRepartidoresAZonaDto {
   @ApiProperty({
     type: [String],
-    description: 'IDs de PerfilRepartidor a asignar a la zona.',
+    description:
+      'IDs de PerfilRepartidor que quedan en la zona. Es la lista completa: los que ya estaban y no vienen aquí se quitan de la zona.',
   })
   @IsArray()
   @ArrayMinSize(1)
@@ -20,4 +21,15 @@ export class AsignarRepartidoresAZonaDto {
   @IsOptional()
   @IsUUID()
   repartidorPrimarioId?: string;
+
+  @ApiProperty({
+    required: false,
+    type: [String],
+    description:
+      'IDs (incluidos en repartidorIds) que quedan deshabilitados en la zona: siguen vinculados pero la asignación automática no los toma en cuenta. Si se omite, cada repartidor conserva su estado actual.',
+  })
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  repartidorInactivoIds?: string[];
 }

@@ -26,9 +26,17 @@
     </div>
   } @else {
     <p class="text-muted">
-      Marca los repartidores que cubrirán esta zona y, opcionalmente, indica
-      cuál es el primario.
+      Marca los repartidores que cubren esta zona; los que desmarques dejan de
+      pertenecer a ella. Con <strong>Recibe pedidos</strong> puedes
+      deshabilitar a un repartidor sin quitarlo: mientras esté apagado, la
+      asignación automática no lo toma en cuenta.
     </p>
+    @if (seleccionados.size > 0 && totalHabilitados === 0) {
+      <div class="alert alert-warning py-2">
+        Ningún repartidor recibe pedidos en esta zona: los pedidos nuevos
+        quedarán pendientes de asignación manual.
+      </div>
+    }
 
     <div class="table-responsive">
       <table class="table table-hover align-middle mb-0">
@@ -38,6 +46,7 @@
             <th>Repartidor</th>
             <th>Vehículo</th>
             <th>Disponible</th>
+            <th class="text-center">Recibe pedidos</th>
             <th class="text-center">Primario</th>
           </tr>
         </thead>
@@ -74,12 +83,27 @@
                 }
               </td>
               <td class="text-center">
+                <div class="form-check form-switch d-inline-block m-0">
+                  <input
+                    class="form-check-input"
+                    type="checkbox"
+                    role="switch"
+                    [attr.aria-label]="
+                      'Recibe pedidos en la zona: ' + r.nombreCompleto
+                    "
+                    [checked]="estaHabilitado(r.id)"
+                    [disabled]="!estaSeleccionado(r.id)"
+                    (change)="alAlternarHabilitado(r.id, $event)"
+                  />
+                </div>
+              </td>
+              <td class="text-center">
                 <input
                   class="form-check-input"
                   type="radio"
                   name="primario"
                   [checked]="primarioId === r.id"
-                  [disabled]="!estaSeleccionado(r.id)"
+                  [disabled]="!estaHabilitado(r.id)"
                   (change)="alElegirPrimario(r.id)"
                 />
               </td>

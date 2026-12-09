@@ -117,6 +117,7 @@ export class RepartidoresServicio {
         codigo: z.zona.codigo,
         nombre: z.zona.nombre,
         esPrimaria: z.esPrimaria,
+        activo: z.activo,
       })),
     }));
   }

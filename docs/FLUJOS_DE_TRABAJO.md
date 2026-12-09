@@ -74,7 +74,7 @@ flowchart LR
 ```
 
 **Algoritmo de selección de repartidor**:
-1. Filtrar repartidores de la zona con `disponible = true`.
+1. Filtrar repartidores de la zona habilitados en ella (`ZonaRepartidor.activo`), con usuario `ACTIVO` y `disponible = true`.
 2. Ordenar por cantidad de pedidos activos (`RECOGIDO` + `EN_TRANSITO`) ascendente.
 3. Desempate: mejor `calificacion`.
 4. Si todos están saturados (> 15 pedidos activos), encolar para reintento.

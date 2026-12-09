@@ -40,12 +40,17 @@ export interface ActualizarZonaPayload {
 }
 
 export interface AsignarRepartidoresPayload {
+  // Lista completa: quien no venga aquí se quita de la zona.
   repartidorIds: string[];
   repartidorPrimarioId?: string;
+  // Quedan en la zona pero no reciben pedidos por asignación automática.
+  repartidorInactivoIds?: string[];
 }
 
 export interface RespuestaAsignacionRepartidores {
   asignados: number;
+  quitados: number;
+  inactivos: number;
 }
 
 // ============================================================

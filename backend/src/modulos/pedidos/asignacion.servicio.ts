@@ -37,8 +37,8 @@ export class AsignacionServicio {
   ) {}
 
   /**
-   * Selecciona el mejor repartidor primario de la zona origen:
-   *   - `disponible = true`
+   * Selecciona el mejor repartidor de la zona origen:
+   *   - habilitado en la zona, con usuario activo y `disponible = true`
    *   - carga activa < 15 pedidos
    *   - menor carga primero, desempate por calificación descendente
    */
@@ -107,9 +107,14 @@ export class AsignacionServicio {
   }
 
   /**
-   * Mejor repartidor `disponible` de la zona dada: menor carga activa
-   * (< CAPACIDAD_MAX), desempate por calificación descendente. Devuelve el
-   * candidato elegido o null si ninguno tiene capacidad.
+   * Mejor repartidor de la zona dada: menor carga activa (< CAPACIDAD_MAX),
+   * desempate por calificación descendente. Devuelve el candidato elegido o
+   * null si ninguno tiene capacidad.
+   *
+   * Solo son candidatos los repartidores que cumplen TODO esto:
+   *   - están vinculados a la zona y habilitados en ella (`zr.activo`);
+   *   - su usuario está `ACTIVO` (no inactivo ni suspendido);
+   *   - se marcaron como `disponible`.
    */
   private async mejorRiderDisponible(
     zonaId: string,
@@ -125,7 +130,10 @@ export class AsignacionServicio {
               ) AS carga
        FROM perfiles_repartidor pr
        INNER JOIN zonas_repartidor zr ON zr."repartidorId" = pr.id
+       INNER JOIN usuarios u ON u.id = pr."usuarioId"
        WHERE zr."zonaId" = $1
+         AND zr.activo = true
+         AND u.estado = 'ACTIVO'
          AND pr.disponible = true
        ORDER BY carga ASC, pr.calificacion DESC
        LIMIT 10`,
