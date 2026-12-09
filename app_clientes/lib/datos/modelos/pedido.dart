@@ -261,8 +261,20 @@ class ComprobantePedido {
     return ComprobantePedido(
       id: json['id'] as String,
       tipo: json['tipo'] as String? ?? 'FOTO',
-      url: (json['url'] ?? json['urlPublica']) as String? ?? '',
-      descripcion: json['descripcion'] as String?,
+      // El backend envía la foto en `urlFoto` (modelo ComprobanteEntrega);
+      // `url` y `urlPublica` se aceptan por compatibilidad.
+      url: _primerTexto([json['urlFoto'], json['url'], json['urlPublica']]),
+      descripcion: (json['descripcion'] ?? json['notas']) as String?,
     );
+  }
+
+  /// `true` si hay una foto que mostrar.
+  bool get tieneFoto => url.isNotEmpty;
+
+  static String _primerTexto(List<dynamic> candidatos) {
+    for (final valor in candidatos) {
+      if (valor is String && valor.trim().isNotEmpty) return valor.trim();
+    }
+    return '';
   }
 }

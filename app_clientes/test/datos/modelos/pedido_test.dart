@@ -2,7 +2,56 @@ import 'package:app_clientes/datos/modelos/pedido.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  group('ComprobantePedido.desdeJson', () {
+    test('lee la foto del campo urlFoto que envía el backend', () {
+      final c = ComprobantePedido.desdeJson({
+        'id': 'c1',
+        'pedidoId': 'p1',
+        'urlFoto': 'https://ejemplo.test/comprobantes/c1.jpg',
+        'urlFirma': null,
+        'recibidoPor': 'Persona de prueba',
+        'notas': null,
+        'creadoEn': '2026-04-27T12:00:00Z',
+      });
+      expect(c.url, 'https://ejemplo.test/comprobantes/c1.jpg');
+      expect(c.tieneFoto, isTrue);
+    });
+
+    test('acepta url y urlPublica por compatibilidad', () {
+      expect(
+        ComprobantePedido.desdeJson({'id': 'c1', 'url': 'https://a.test/1'})
+            .url,
+        'https://a.test/1',
+      );
+      expect(
+        ComprobantePedido.desdeJson(
+          {'id': 'c1', 'urlFoto': '', 'urlPublica': 'https://a.test/2'},
+        ).url,
+        'https://a.test/2',
+      );
+    });
+
+    test('sin foto no se marca como mostrable', () {
+      final c = ComprobantePedido.desdeJson({'id': 'c1', 'urlFoto': null});
+      expect(c.url, isEmpty);
+      expect(c.tieneFoto, isFalse);
+    });
+  });
+
   group('Pedido.desdeJson', () {
+    test('incluye los comprobantes con su foto', () {
+      final p = Pedido.desdeJson({
+        'id': 'p1',
+        'codigoSeguimiento': 'COD-1',
+        'estado': 'ENTREGADO',
+        'creadoEn': '2026-04-27T12:00:00Z',
+        'comprobantes': [
+          {'id': 'c1', 'urlFoto': 'https://ejemplo.test/c1.jpg'},
+        ],
+      });
+      expect(p.comprobantes.single.url, 'https://ejemplo.test/c1.jpg');
+    });
+
     test('parsea JSON con campos numericos como num', () {
       final json = {
         'id': 'p1',

@@ -12,6 +12,8 @@ Rama: `feat/correcciones-dic-2026` (sin push, un commit por ítem). Todo se prob
 | R1 – La app se cierra al tomar la foto de entrega | Bug | ✅ Completado |
 | R2 – El mapa no muestra la ruta | Bug | ✅ Completado (con una decisión pendiente sobre pedidos sin coordenadas) |
 | C3 – Historial con fechas desordenadas | Bug | ✅ Completado (con una decisión pendiente sobre la anticipación de las recogidas) |
+| C7 – Comprobantes de entrega no se ven en la app del cliente | Bug (solicitado el 8 dic) | ✅ Completado |
+| A1 – Deshabilitar repartidores por zona para la asignación | Bug + mejora (solicitado el 8 dic) | ⏳ Pendiente |
 | R3 – Un solo «Total a cobrar» | Mejora | ⏳ Pendiente |
 | C1 – Limitar notificaciones al vendedor | Mejora | ⏳ Pendiente |
 | C2 – Nombre del destinatario en plantillas | Mejora | ⏳ Pendiente |
@@ -292,3 +294,31 @@ Al corregir la fecha, ese efecto habría desaparecido y los pedidos creados desp
 - «Entregados hoy» en el inicio de la app cuenta los pedidos *creados* hoy que ya están entregados, no los entregados hoy (comportamiento anterior, no modificado).
 - La fecha mínima del formulario con el teléfono en otra zona horaria quedó cubierta por pruebas unitarias, no en el emulador.
 - iOS no se probó.
+
+---
+
+## C7 – Los comprobantes de entrega no se ven en la app del cliente
+
+*Solicitado el 8 de diciembre, durante el trabajo.*
+
+**Reproducción:** en el detalle de un pedido entregado, la sección «Comprobantes de entrega» mostraba un recuadro gris con el icono de imagen rota, mientras el admin mostraba la foto del mismo pedido.
+
+**Causa raíz:** la app leía la dirección de la foto de un campo llamado `url`, pero el backend la envía en `urlFoto` (el que usa el admin). La dirección quedaba vacía y la imagen nunca se pedía. No era un problema de permisos ni del almacenamiento de fotos.
+
+**Cambios** (`app_clientes`): el modelo del comprobante lee `urlFoto` (acepta también los nombres anteriores) y la sección solo dibuja comprobantes que tienen foto.
+
+**Cómo se probó**
+
+| Prueba | Resultado |
+|---|---|
+| Entrega de prueba con foto, antes | Recuadro gris con icono de imagen rota |
+| La misma entrega, después | Se ve la miniatura y al tocarla se abre a pantalla completa |
+| Pruebas unitarias | 4 nuevas (campo `urlFoto`, nombres anteriores, comprobante sin foto, pedido con comprobantes); 74 en verde |
+
+Evidencia (fuera de git): capturas `comp-01-antes`, `comp-02-despues`, `comp-03-visor`.
+
+**Pendiente / límites**
+
+- Solo requiere publicar una nueva versión de la app; el backend no cambia.
+- La app muestra la foto. La firma y el nombre de quien recibió, que el backend también guarda, siguen sin mostrarse (tampoco los muestra el admin).
+- En la copia local las fotos de entregas reales no existen (solo se restauró la base de datos, no el almacenamiento), así que se probó con la foto tomada en la prueba de R1.

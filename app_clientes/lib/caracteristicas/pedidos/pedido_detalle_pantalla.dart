@@ -97,7 +97,7 @@ class PedidoDetallePantalla extends ConsumerWidget {
                 const SizedBox(height: 14),
                 _SeccionFechas(pedido: p),
               ],
-              if (p.comprobantes.isNotEmpty) ...[
+              if (p.comprobantes.any((c) => c.tieneFoto)) ...[
                 const SizedBox(height: 14),
                 _SeccionComprobantes(comprobantes: p.comprobantes),
               ],
@@ -915,7 +915,7 @@ class _SeccionComprobantes extends StatelessWidget {
             spacing: 10,
             runSpacing: 10,
             children: [
-              for (final c in comprobantes)
+              for (final c in comprobantes.where((c) => c.tieneFoto))
                 GestureDetector(
                   onTap: () => _abrirVisor(context, c.url),
                   child: ClipRRect(
