@@ -1,0 +1,186 @@
+# Traspaso de sesión – Correcciones de diciembre 2026
+
+> Actualizado: 9 dic 2026 · Rama `feat/correcciones-dic-2026` · Worktree `F:\rapix-dic`
+> Para quién: el agente (o la persona) que retome este trabajo sin haber visto la conversación anterior.
+> Resumen: de los 11 ítems del encargo más 2 añadidos, 12 están hechos y confirmados; falta medir C6 con la API real y todo W1.
+
+Este documento dice **dónde quedó el trabajo y cómo seguir**. El detalle de cada ítem (causa raíz, cambios, pruebas, pendientes) está en [`REPORTE_CORRECCIONES.md`](../REPORTE_CORRECCIONES.md); los diseños de la fase 4, en [`DISENOS_FASE_4.md`](./DISENOS_FASE_4.md); el entorno local, en [`entorno-local/README.md`](../entorno-local/README.md).
+
+---
+
+## 1. Objetivo
+
+Encargo «Correcciones y nuevas funcionalidades – Rapix (diciembre 2026)»: corregir bugs, aplicar mejoras y construir tres funcionalidades nuevas en `backend/`, `admin/`, `app_rider/` y `app_clientes/`, probando contra una **copia local del backup de producción** sin que salga un solo mensaje a personas reales. Entrega final: `REPORTE_CORRECCIONES.md` completo, con un commit por ítem en la rama, sin push.
+
+El texto original del encargo está copiado (fuera de git) en `entorno-local/generado/herramientas/encargo.txt`.
+
+## 2. Reglas que no se negocian
+
+Las puso el responsable del proyecto y siguen vigentes en cada sesión:
+
+1. **Prohibido enviar cualquier notificación o mensaje** (push, WhatsApp, SMS, correo, webhooks a terceros). La copia de la base tiene datos reales de clientes y destinatarios.
+2. **Nunca conectarse a producción.** El backup solo vive en el contenedor local. Antes de cada arranque del backend se verifica que todo apunta a `localhost` (lo hace el preflight).
+3. `MODO_SALIENTE=dry-run` y `CRON_HABILITADO=false` siempre. Sin credenciales reales de FCM, WhatsApp, Mailgun ni OpenAI en el `.env` local.
+4. Si hace falta probar un envío real (un push, un WhatsApp): **detenerse y preguntar**. Solo con cuentas y números de prueba que indique el responsable.
+5. **Sin push, sin despliegue, sin migraciones fuera de local.** Un commit por ítem, Conventional Commits en español.
+6. **Ningún dato real en commits, fixtures, seeds, logs versionados ni capturas.** En la base local y en las pantallas de los emuladores hay nombres reales: no se copian a ningún archivo versionado. La evidencia se identifica por código de seguimiento.
+7. Fase 4: cada funcionalidad nueva requiere **diseño aprobado antes de implementar**.
+8. El árbol principal `F:\delivery-system-docs` no se toca: tiene cambios sin confirmar del responsable y un `backend/.env` con **credenciales reales**. Nunca levantar el backend ni las apps desde ahí.
+
+Convenciones del proyecto (`CLAUDE.md` de la raíz): todo en español, identificadores sin tildes, glosario en `docs/README.md`, y **todo endpoint nuevo o modificado se verifica con peticiones HTTP reales** contra el backend levantado. País: **El Salvador** (+503, UTC-6), aunque el encargo mencione Guatemala.
+
+## 3. Estado
+
+| Ítem | Qué es | Estado | Commit |
+|---|---|---|---|
+| Fase 1 | Entorno aislado, interruptor de envíos, demostración del bloqueo | Hecho | `e4f846f` `5589d74` `d32245c` `befc89a` `e0d1cdf` |
+| R1 | El rider se cerraba al tomar la foto de entrega | Hecho | `9d9541d` |
+| R2 | El mapa no mostraba la ruta | Hecho | `81abe83` |
+| C3 | Historial con fechas desordenadas | Hecho | `074f0f2` |
+| C7 | Comprobantes de entrega no se veían en la app del cliente (añadido) | Hecho | `9e606b2` |
+| A1 | Repartidor deshabilitado seguía recibiendo pedidos (añadido) | Hecho | `f9e84a6` |
+| C1 | Limitar notificaciones al vendedor (se conservan fallido y devuelto) | Hecho | `1e8023d` |
+| C2 | Nombre del destinatario en las plantillas | Hecho | `49987e9` |
+| C5 | Aviso de cuenta bancaria pendiente | Hecho | `e8d9e48` |
+| C4 | Múltiples locales por vendedor | Hecho | `0b4215e` |
+| R3 | Un solo «Total a cobrar» (opción A: solo contra entrega) | Hecho | `d7be325` |
+| Diseños | R4, C6 y W1 | Escritos | `3797c15` |
+| R4 | «Voy en camino» / «Ya llegué» con alarma (nivel A + B, límites 30 min / 3 min, máx. 3) | Hecho; falta la prueba con push real | `7d9b74f` |
+| C6 | «Escanear viñeta» con IA | Hecho, **probado solo con proveedor simulado**; falta medir con la API real | `f8a3797` |
+| W1 | Coordinación de entrega por WhatsApp Cloud API | **Solo diseño. Sin aprobar. No implementar** | — |
+
+Árbol de trabajo limpio tras `f8a3797`. Pruebas al cerrar la sesión: backend 160 de 160 (13 suites), `app_clientes` 123 de 123, `app_rider` 99 de 99 (medido al cerrar R4).
+
+Avisos que ya existían y no son de estos cambios: `flutter analyze` de `app_clientes` da 9 avisos; ESLint marca errores en `backend/src/modulos/repartidores/repartidores.servicio.ts` (líneas 75–112).
+
+## 4. Qué falta y de quién depende
+
+| # | Pendiente | Depende de |
+|---|---|---|
+| 1 | **C6: medir costo, tiempo y acierto con la API real** (Sonnet 5.5 frente a Haiku 5.5). Procedimiento en la sección 6 | Que el responsable ponga `ANTHROPIC_API_KEY` en `backend/.env` del worktree y confirme que las fotos de `F:\delivery-system-docs\fotos\` (21 JPG, no revisadas; pueden ser viñetas reales) pueden enviarse a Anthropic |
+| 2 | **W1 completo** | Aprobación del diseño y respuestas a las 7 preguntas de «Lo que necesito de ti» en `DISENOS_FASE_4.md` (plantillas, tiempos 30/60 min, reprogramados fuera de ruta, reglas de fecha, número nuevo o actual, consentimiento, credenciales de Meta y número personal de pruebas) |
+| 3 | R4: prueba de extremo a extremo con un push real y escuchar la alarma en un teléfono | Autorización expresa, proyecto Firebase de pruebas y teléfono de prueba |
+| 4 | Corregir o no la fuga `GET /pedidos?zonaId=…` (un repartidor ve todos los pedidos de la zona). Fuera del encargo, gravedad alta | Decisión del responsable |
+| 5 | Decisiones menores de R2, C3, A1, C2 y C4 | Tabla «Decisiones pendientes» del reporte |
+
+Sobre C6: no hubo un «apruebo C6» literal. Se tomó como visto bueno que el responsable entregó la carpeta de fotos y avisó de que tenía la clave. Quedó dicho en el reporte y en el último mensaje de la sesión.
+
+## 5. Entorno: cómo levantarlo otra vez
+
+Los procesos en segundo plano (backend, admin, proveedor simulado) **mueren con la sesión**. Los contenedores Docker y los emuladores pueden seguir vivos; comprobarlo antes de arrancar nada.
+
+Git Bash vuelve a `F:\delivery-system-docs` tras cada comando: empezar siempre con `cd /f/rapix-dic && …`.
+
+```bash
+# 0. ¿Qué sigue vivo?
+docker ps --format "{{.Names}} {{.Ports}}" | grep rapix-dic      # postgres 55442, redis 55389, mailpit 51026/58026, minio 59010/59011
+"$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe" devices       # emulator-5554 y emulator-5556
+
+# 1. Contenedores, si no están
+pwsh entorno-local/scripts/levantar-stack.ps1
+
+# 2. Preflight: debe imprimir ENTORNO SEGURO
+cd backend && node ../entorno-local/scripts/verificar-entorno-seguro.mjs
+
+# 3. Proveedor simulado de Anthropic (en segundo plano), solo si se va a tocar C6
+node entorno-local/scripts/anthropic-simulado.mjs 53111
+
+# 4. Backend en http://localhost:3100 (en segundo plano). Única forma permitida de arrancarlo
+pwsh -NoProfile -File F:\rapix-dic\entorno-local\scripts\arrancar-backend.ps1
+
+# 5. Admin en http://127.0.0.1:4300, si hace falta
+cd admin && npx ng serve --port 4300 --host 127.0.0.1
+```
+
+- Log del backend: `entorno-local/generado/logs/backend.log`. Los envíos simulados aparecen como `[DRY-RUN] canal=…`.
+- Intentos de salida bloqueados: `entorno-local/generado/red/backend-bloqueos.log`. Los únicos 3 bloqueos registrados son de la autoprueba de la guardia (fase 1).
+- Swagger: `http://localhost:3100/docs`. Prefijo del API: `/api/v1`.
+- Base: `docker exec -i rapix-dic-postgres-1 psql -U postgres -d rapix_dic`. Redis: `docker exec rapix-dic-redis-1 redis-cli`.
+- Cuentas de prueba (solo locales): `admin.prueba@example.com`, `vendedor.prueba@example.com`, `rider.prueba@example.com`, contraseña `Prueba123!`. Inicio de sesión: `POST /autenticacion/iniciar-sesion` con `{ email, contrasena }` → `tokenAcceso`.
+
+**Emuladores** (AVD `Phone_1` y `Phone_2`; el host es Windows, no hay iOS):
+
+| Serial | App | Paquete | Sesión |
+|---|---|---|---|
+| `emulator-5554` | `app_clientes` | `com.rapixapp` | vendedor de prueba; tutorial de viñetas ya visto; permiso de notificaciones concedido a mano |
+| `emulator-5556` | `app_rider` | `com.rapix.rider` | repartidor de prueba |
+
+```bash
+ADB="$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe"
+"$ADB" -s emulator-5554 reverse tcp:3100 tcp:3100; "$ADB" -s emulator-5554 reverse tcp:59010 tcp:59010
+cd /f/rapix-dic/app_clientes   # o app_rider
+TOKEN=$(grep -E "^MAPBOX_TOKEN=" ../backend/.env | cut -d= -f2- | tr -d '"\r')
+flutter build apk --debug --dart-define=API_URL=http://localhost:3100/api/v1 --dart-define=MAPBOX_TOKEN="$TOKEN"
+"$ADB" -s emulator-5554 install -r build/app/outputs/flutter-apk/app-debug.apk
+"$ADB" -s emulator-5554 shell monkey -p com.rapixapp -c android.intent.category.LAUNCHER 1
+```
+
+Para repetir el flujo «primera vez» del tutorial de viñetas: `"$ADB" -s emulator-5554 shell pm clear com.rapixapp` (borra también la sesión).
+
+**Herramientas auxiliares** (en `entorno-local/generado/herramientas/`, ignoradas por git; si la carpeta se pierde hay que rehacerlas):
+
+| Archivo | Uso |
+|---|---|
+| `ui.py` | `python -I …/ui.py <serial> textos` lista «x,y \| texto» de la pantalla; `… tocar "<texto>"` toca el primer elemento que lo contenga |
+| `cap.sh` | `bash …/cap.sh <serial> <nombre>` guarda `entorno-local/generado/capturas/<nombre>.png` y una copia reducida `<nombre>-s.jpg` |
+| `ed.py` | Define `editar(ruta, [(texto, reemplazo, veces)])`: reemplazo exacto que **respeta los saltos CRLF** del archivo |
+| `vineta_ficticia.py` | Genera `entorno-local/generado/vineta-ficticia.jpg`, una viñeta con datos inventados |
+| `encargo.txt` | El encargo original |
+
+Limpieza de datos de prueba: `entorno-local/generado/limpiar-pruebas.sql` borra los pedidos del vendedor de prueba cuyo cliente empieza por «Cliente Prueba C» (cambiar el patrón si el pedido tiene otro nombre). Cupo de viñetas: borrar las claves `vineta:*` de Redis.
+
+Scripts de verificación HTTP por ítem (versionados, en `entorno-local/scripts/`): `demostrar-bloqueo.mjs`, `probar-foto-entrega.sh`, `comparar-historial.py`, `probar-cobros.py`, `probar-locales.py`, `probar-avisos-recogida.py`, `probar-escaneo-vineta.py`.
+
+## 6. Procedimiento para la medición real de C6
+
+Solo cuando el responsable haya puesto la clave y confirmado el uso de las fotos.
+
+1. Comprobar sin imprimirla que la clave está: `grep -c '^ANTHROPIC_API_KEY=.\+' backend/.env` y que `ANTHROPIC_BASE_URL=` está vacío.
+2. Detener el backend en marcha y arrancarlo con `pwsh -NoProfile -File F:\rapix-dic\entorno-local\scripts\arrancar-backend.ps1 -ConAnthropic`. Ese interruptor es lo único que abre `api.anthropic.com` en la guardia de red; lo único que viaja es la foto que se sube.
+3. `python -I entorno-local/scripts/medir-escaneo-vinetas.py "F:/delivery-system-docs/fotos" --detalle entorno-local/generado/medicion-sonnet.json`. Reduce cada foto como la app (1600 px, calidad 80), respeta el límite de 10 por minuto e imprime **solo números**: tiempo, tokens, costo y campos claros / por revisar / vacíos.
+4. Repetir con Haiku: `ANTHROPIC_MODELO_VINETAS=claude-haiku-5-5` en `backend/.env`, reiniciar igual y guardar en `medicion-haiku.json`. Entre una tanda y otra borrar las claves `vineta:*` de Redis (el límite diario es de 100).
+5. El acierto no lo da el script: hay que comparar a mano el `--detalle` con las fotos. Ese archivo contiene lo leído de las viñetas: **queda en `generado/` y nunca entra en git ni en el reporte**. Al reporte van solo recuentos y porcentajes.
+6. Precios usados por el script: Sonnet 5.5 a 2 / 10 USD por millón de tokens (entrada / salida) y Haiku 5.5 a 0,10 / 0,50. Estimación sin comprobar del diseño: 0,01–0,02 USD y 3–8 s por escaneo con Sonnet.
+7. Es probable que haya que afinar las instrucciones (`backend/src/modulos/pedidos/escaneo-vineta/vineta-lectura.ts`) tras la primera tanda. Si se cambian, repetir `yarn test` y `probar-escaneo-vineta.py` contra el simulado.
+8. Al terminar: volver a `ANTHROPIC_API_KEY=clave-simulada-local` y `ANTHROPIC_BASE_URL=http://127.0.0.1:53111`, reiniciar sin `-ConAnthropic`, y actualizar la sección C6 del reporte, la nota de estado de `DISENOS_FASE_4.md` y, si cambia, el modelo por defecto en `backend/src/config/esquema-validacion.ts`.
+
+Control del proveedor simulado: `curl -s -X POST http://127.0.0.1:53111/__escenario -H "content-type: application/json" -d '{"nombre":"impresa"}'` (escenarios: `impresa`, `manuscrita`, `incompleta`, `ilegible`, `error500`, `sobrecarga-una-vez`, `clave-invalida`, `rechazo400`, `json-roto`, `lento`) y `GET /__estado` para ver la última petición recibida.
+
+## 7. Si se aprueba W1
+
+Punto de partida, todo en `DISENOS_FASE_4.md`:
+
+- Se reutiliza el módulo `backend/src/modulos/confirmacion-entrega/` (tablas de conversación, disparador, cron, resolución de enlaces de Maps, validación de cobertura). Se reemplazan el canal (Cloud API en lugar de Baileys, que queda apagado), el intérprete (Claude Haiku 5.5 con `@anthropic-ai/sdk` y salida estructurada, igual que en `escaneo-vineta/lector-vineta.servicio.ts`) y el flujo.
+- El adaptador de Cloud API nace **detrás de `CompuertaSalienteServicio`** (`backend/src/comun/compuerta-saliente/`). Con la copia de producción el modo `dry-run` sigue activo y nada se envía.
+- Hay que crear el webhook entrante, el registro de bajas, la deduplicación de mensajes entrantes y la pantalla del admin.
+- Pruebas: solo con el número de prueba de Meta y con el número personal que dé el responsable.
+- El MCP de Meta se instala con `claude mcp add --transport http meta-devtools https://mcp.facebook.com/devtools` y requiere que el responsable inicie sesión por OAuth.
+- De paso: hoy el clasificador de IA del bot (`ia-clasificador.servicio.ts`) llama al proveedor sin pasar por la compuerta (hallazgo anotado en el reporte).
+
+## 8. Tropiezos ya resueltos (para no repetirlos)
+
+| Qué pasó | Por qué | Qué hacer |
+|---|---|---|
+| Un reemplazo de texto dejó el archivo con saltos mezclados o no encontró la cadena | Los archivos existentes usan CRLF; `dart format` había recolocado el texto | Editar con `ed.py` o la herramienta de edición; mirar el texto real antes de reemplazar. **No pasar formateadores a archivos existentes completos**; a los archivos nuevos sí |
+| `TS2307 Cannot find module 'zod'` tras `yarn add` | El modo observador de `tsc` no ve paquetes recién instalados | Reiniciar el backend |
+| `Could not locate module ./client.mjs` en Jest | El `moduleNameMapper` capturaba también los `.mjs` | Ya corregido en `backend/package.json`: `"^(\\.{1,2}/.*)\\.js$"` |
+| El backend no arrancaba: «La base rapix_dic no está neutralizada (filas con datos reales: 1)» | Una fila vacía de `sesiones_whatsapp` que crea el propio backend | Ya afinado en `arrancar-backend.ps1`. Si vuelve a saltar, **investigar la fila antes de tocar la comprobación** |
+| El proveedor simulado no veía la clave | `@anthropic-ai/sdk` 1.18 la envía como `Authorization: Bearer`, no como `x-api-key` | El simulado acepta ambas |
+| Un JSON cortado del proveedor daba 503 | El SDK lanza `AnthropicError` genérico | Se trata como «sin lectura» → `422 VINETA_ILEGIBLE` |
+| `adb push` a `/sdcard/...` fallaba | Git Bash convierte la ruta | Anteponer `MSYS_NO_PATHCONV=1` |
+| `ui.py tocar` pulsó el título en vez del botón | Dos elementos con el mismo texto | Usar `adb shell input tap x y` con las coordenadas de `textos` |
+| El texto escrito con `adb shell input text` no llegaba al campo | El teclado del emulador abrió el diálogo «Try out your stylus» | Cerrarlo antes (botón «Cancel», en `615,2275` a 1080×2400) |
+| La alarma de R4 no sonaba en el emulador | Las notificaciones de la app estaban bloqueadas | `adb shell pm grant com.rapixapp android.permission.POST_NOTIFICATIONS`; la app ahora lo advierte |
+| El reintento de una subida tras renovar el token cerraba la sesión | Se reenviaba un `FormData` ya consumido | Corregido en las dos apps (`interceptor_error.dart`): clonar el formulario |
+
+Notas técnicas de la API de Claude usadas en C6: `client.messages.parse` con `output_config: { effort: 'low', format: zodOutputFormat(Esquema) }` y lectura de `parsed_output`; en Sonnet 5.5 el pensamiento adaptativo viene activo y no se envía el parámetro `thinking`. Antes de escribir código nuevo contra la API, consultar la documentación vigente en lugar de fiarse de la memoria.
+
+## 9. Siguientes pasos, en orden
+
+1. Leer este archivo, la tabla «Estado» y «Decisiones pendientes» de `REPORTE_CORRECCIONES.md`.
+2. Preguntar al responsable por los puntos 1 a 4 de la sección 4 si no los ha respondido.
+3. Con la clave y la confirmación de las fotos: sección 6. Actualizar el reporte y confirmar.
+4. Con W1 aprobado: sección 7. Un commit para W1, con sus pruebas HTTP y su sección en el reporte.
+5. Al cerrar: repasar que el reporte tiene todos los ítems con causa raíz, cambios, pruebas, evidencia y pendientes. El push y la fusión los decide y hace el responsable.
+
+Mientras tanto no hay nada más que avanzar sin su respuesta.
