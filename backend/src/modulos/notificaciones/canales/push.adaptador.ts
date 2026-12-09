@@ -1,10 +1,12 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import admin from 'firebase-admin';
+import { CompuertaSalienteServicio } from '../../../comun/compuerta-saliente/compuerta-saliente.servicio.js';
 import { PrismaServicio } from '../../../prisma/prisma.servicio.js';
 import {
   CanalAdaptador,
   CanalNoConfiguradoError,
   ContextoEnvio,
+  referenciaDeNotificacion,
 } from './canal.adaptador.js';
 
 @Injectable()
@@ -12,7 +14,10 @@ export class PushAdaptador implements CanalAdaptador, OnModuleInit {
   private readonly logger = new Logger(PushAdaptador.name);
   private app: admin.app.App | null = null;
 
-  constructor(private readonly prisma: PrismaServicio) {}
+  constructor(
+    private readonly prisma: PrismaServicio,
+    private readonly compuerta: CompuertaSalienteServicio,
+  ) {}
 
   onModuleInit(): void {
     const projectId = process.env.FIREBASE_PROJECT_ID;
@@ -47,10 +52,19 @@ export class PushAdaptador implements CanalAdaptador, OnModuleInit {
   }
 
   async enviar(ctx: ContextoEnvio): Promise<void> {
+    const { notificacion } = ctx;
+    if (
+      !this.compuerta.permitir({
+        canal: 'PUSH',
+        accion: 'notificacion',
+        referencia: referenciaDeNotificacion(notificacion),
+      })
+    ) {
+      return;
+    }
     if (!this.disponible() || !this.app) {
       throw new CanalNoConfiguradoError('PUSH');
     }
-    const { notificacion } = ctx;
     if (!notificacion.usuarioId) {
       throw new Error('PUSH requiere usuarioId para resolver tokens');
     }

@@ -104,4 +104,12 @@ export const esquemaValidacionEnv = Joi.object({
     .min(1)
     .max(1440)
     .default(60),
+
+  // Interruptor global de envios salientes (push, correo, WhatsApp, SMS).
+  // `dry-run` registra en el log lo que se habria enviado y no envia nada.
+  // Sin valor: `real` solo si NODE_ENV=production; en cualquier otro entorno,
+  // `dry-run`. Ver comun/compuerta-saliente.
+  MODO_SALIENTE: Joi.string().valid('real', 'dry-run').optional(),
+  // `false` apaga las tareas programadas (@Cron).
+  CRON_HABILITADO: Joi.boolean().truthy('true').falsy('false').default(true),
 });

@@ -18,6 +18,24 @@ export interface CanalAdaptador {
   disponible(): boolean;
 }
 
+/**
+ * Identificadores internos de una notificación para el log de la compuerta
+ * saliente. Deliberadamente sin título, cuerpo ni destino: pueden llevar
+ * nombres, teléfonos o correos.
+ */
+export function referenciaDeNotificacion(
+  notificacion: Notificacion,
+): Record<string, string | null> {
+  const datos = (notificacion.datos ?? {}) as Record<string, unknown>;
+  return {
+    notificacion: notificacion.id,
+    usuario: notificacion.usuarioId,
+    plantilla:
+      typeof datos.plantillaClave === 'string' ? datos.plantillaClave : null,
+    pedido: typeof datos.pedidoId === 'string' ? datos.pedidoId : null,
+  };
+}
+
 export class CanalNoConfiguradoError extends Error {
   constructor(canal: string) {
     super(`CANAL_NO_CONFIGURADO:${canal}`);

@@ -1,8 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { CompuertaSalienteServicio } from '../../../comun/compuerta-saliente/compuerta-saliente.servicio.js';
 import {
   CanalAdaptador,
   CanalNoConfiguradoError,
   ContextoEnvio,
+  referenciaDeNotificacion,
 } from '../../notificaciones/canales/canal.adaptador.js';
 import { WhatsappChatServicio } from '../servicios/whatsapp-chat.servicio.js';
 import { WhatsappConexionServicio } from '../servicios/whatsapp-conexion.servicio.js';
@@ -33,6 +35,7 @@ export class WhatsappBaileysAdaptador implements CanalAdaptador {
     private readonly chats: WhatsappChatServicio,
     private readonly contactos: WhatsappContactoServicio,
     private readonly mensajes: WhatsappMensajeServicio,
+    private readonly compuerta: CompuertaSalienteServicio,
   ) {}
 
   disponible(): boolean {
@@ -40,6 +43,15 @@ export class WhatsappBaileysAdaptador implements CanalAdaptador {
   }
 
   async enviar(ctx: ContextoEnvio): Promise<void> {
+    if (
+      !this.compuerta.permitir({
+        canal: 'WHATSAPP',
+        accion: 'notificacion',
+        referencia: referenciaDeNotificacion(ctx.notificacion),
+      })
+    ) {
+      return;
+    }
     if (!this.disponible()) {
       throw new CanalNoConfiguradoError('WHATSAPP');
     }

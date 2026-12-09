@@ -6,6 +6,7 @@ import type {
   EtapaConversacionEntrega,
   IntencionConfirmacion,
 } from '../../generated/prisma/client.js';
+import { CompuertaSalienteServicio } from '../../comun/compuerta-saliente/compuerta-saliente.servicio.js';
 import { PrismaServicio } from '../../prisma/prisma.servicio.js';
 import { NotificacionesServicio } from '../notificaciones/notificaciones.servicio.js';
 import {
@@ -73,6 +74,7 @@ export class ConfirmacionEntregaServicio {
     private readonly googleMaps: GoogleMapsServicio,
     private readonly geo: GeoServicio,
     private readonly pedidos: PedidosServicio,
+    private readonly compuerta: CompuertaSalienteServicio,
   ) {}
 
   // ───────────────────────────────────────────────────────────
@@ -137,8 +139,10 @@ export class ConfirmacionEntregaServicio {
       return;
     }
 
-    // 2) Sesion Baileys debe estar conectada.
-    if (!this.conexion.estaConectada()) {
+    // 2) Sesion Baileys debe estar conectada. En `dry-run` no hay sesion (la
+    // compuerta saliente impide conectar): se sigue adelante para que el
+    // mensaje quede registrado en el log como simulado.
+    if (!this.compuerta.esSimulado() && !this.conexion.estaConectada()) {
       const conv = await this.crearConversacionFallida(
         pedidoId,
         null,

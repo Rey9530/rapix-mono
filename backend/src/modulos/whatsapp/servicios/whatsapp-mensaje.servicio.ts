@@ -5,7 +5,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import type { AnyMessageContent, WAMessage, WAMessageKey } from 'baileys';
+import type {
+  AnyMessageContent,
+  MiscMessageGenerationOptions,
+  WAMessage,
+  WAMessageKey,
+} from 'baileys';
+import { randomUUID } from 'node:crypto';
+import { CompuertaSalienteServicio } from '../../../comun/compuerta-saliente/compuerta-saliente.servicio.js';
 import { EventosDominio } from '../../../eventos/eventos-dominio.js';
 import type {
   EstadoMensajeWhatsapp,
@@ -58,6 +65,7 @@ export class WhatsappMensajeServicio {
     private readonly archivos: ArchivosServicio,
     private readonly conexion: WhatsappConexionServicio,
     private readonly eventos: EventEmitter2,
+    private readonly compuerta: CompuertaSalienteServicio,
   ) {
     const tasa = Number(process.env.WHATSAPP_BAILEYS_TASA_MAX_POR_SEG ?? '1');
     const rafaga = Number(process.env.WHATSAPP_BAILEYS_RAFAGA_MAX ?? '5');
@@ -186,12 +194,41 @@ export class WhatsappMensajeServicio {
   // Envio
   // ──────────────────────────────────────────────────
 
+  /**
+   * Unico punto por el que un mensaje sale hacia WhatsApp. Pasa por la
+   * compuerta saliente: en `dry-run` no toca el socket y devuelve un mensaje
+   * simulado para que el resto del flujo (persistencia, eventos) siga igual.
+   */
+  private async despachar(
+    accion: string,
+    chat: { id: string; jid: string },
+    contenido: AnyMessageContent,
+    opciones?: MiscMessageGenerationOptions,
+  ): Promise<WAMessage | undefined> {
+    if (
+      !this.compuerta.permitir({
+        canal: 'WHATSAPP',
+        accion,
+        referencia: { chat: chat.id },
+      })
+    ) {
+      return {
+        key: {
+          id: `dry-run-${randomUUID()}`,
+          remoteJid: chat.jid,
+          fromMe: true,
+        },
+        messageTimestamp: Math.floor(Date.now() / 1000),
+      };
+    }
+    await this.limitador.obtenerToken();
+    const sock = this.conexion.obtenerSocket();
+    return sock.sendMessage(chat.jid, contenido, opciones);
+  }
+
   async enviarTexto(params: EnviarTextoParams): Promise<MensajeWhatsapp> {
     const chat = await this.cargarChat(params.chatId);
     const respondeA = await this.cargarRespondeA(params.respondeAId, chat.id);
-
-    await this.limitador.obtenerToken();
-    const sock = this.conexion.obtenerSocket();
 
     const contenido: AnyMessageContent = respondeA
       ? {
@@ -203,7 +240,7 @@ export class WhatsappMensajeServicio {
       ? { quoted: this.reconstruirComoQuoted(respondeA) }
       : undefined;
 
-    const wa = await sock.sendMessage(chat.jid, contenido, opciones);
+    const wa = await this.despachar('texto', chat, contenido, opciones);
     if (!wa) {
       throw new Error('WHATSAPP_ENVIO_SIN_RESPUESTA');
     }
@@ -253,9 +290,6 @@ export class WhatsappMensajeServicio {
       params.archivo.mimetype,
     );
 
-    await this.limitador.obtenerToken();
-    const sock = this.conexion.obtenerSocket();
-
     const contenido = construirContenidoMedia(
       params.tipo,
       params.archivo.buffer,
@@ -268,7 +302,7 @@ export class WhatsappMensajeServicio {
       ? { quoted: this.reconstruirComoQuoted(respondeA) }
       : undefined;
 
-    const wa = await sock.sendMessage(chat.jid, contenido, opciones);
+    const wa = await this.despachar('media', chat, contenido, opciones);
     if (!wa) {
       throw new Error('WHATSAPP_ENVIO_SIN_RESPUESTA');
     }
@@ -327,9 +361,7 @@ export class WhatsappMensajeServicio {
 
     const key = this.reconstruirKeyDePayload(mensaje, chat.jid);
 
-    await this.limitador.obtenerToken();
-    const sock = this.conexion.obtenerSocket();
-    await sock.sendMessage(chat.jid, {
+    await this.despachar('reaccion', chat, {
       react: { text: emoji ?? '', key },
     });
 
@@ -360,7 +392,13 @@ export class WhatsappMensajeServicio {
     });
 
     if (noLeidos.length > 0) {
-      const sock = this.conexion.obtenerSocketOpcional();
+      const sock = this.compuerta.permitir({
+        canal: 'WHATSAPP',
+        accion: 'marcar-leido',
+        referencia: { chat: chat.id, mensajes: noLeidos.length },
+      })
+        ? this.conexion.obtenerSocketOpcional()
+        : null;
       if (sock) {
         const keys: WAMessageKey[] = noLeidos
           .map((m) => this.reconstruirKeyDePayload(m, chat.jid))

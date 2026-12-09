@@ -15,6 +15,7 @@ import baileys, {
   fetchLatestBaileysVersion,
 } from 'baileys';
 import pino from 'pino';
+import { CompuertaSalienteServicio } from '../../../comun/compuerta-saliente/compuerta-saliente.servicio.js';
 import { EventosDominio } from '../../../eventos/eventos-dominio.js';
 import type { SesionWhatsapp } from '../../../generated/prisma/client.js';
 import { PrismaServicio } from '../../../prisma/prisma.servicio.js';
@@ -53,6 +54,7 @@ export class WhatsappConexionServicio
     private readonly authState: WhatsappAuthStateServicio,
     private readonly prisma: PrismaServicio,
     private readonly eventos: EventEmitter2,
+    private readonly compuerta: CompuertaSalienteServicio,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -122,6 +124,18 @@ export class WhatsappConexionServicio
   }
 
   private async iniciarInterno(): Promise<void> {
+    // Unico punto que crea el socket: aqui se respetan el flag de Baileys
+    // (tambien cuando se llega desde `POST /whatsapp/sesion/vincular`) y el
+    // interruptor global de envios.
+    if (process.env.WHATSAPP_BAILEYS_HABILITADO === 'false') {
+      this.logger.warn(
+        'WHATSAPP_BAILEYS_HABILITADO=false; no se abre la conexion de WhatsApp.',
+      );
+      return;
+    }
+    if (!this.compuerta.permitir({ canal: 'WHATSAPP', accion: 'conexion' })) {
+      return;
+    }
     this.cerrando = false;
     if (this.timerReconexion) {
       clearTimeout(this.timerReconexion);

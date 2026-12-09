@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { tareasProgramadasHabilitadas } from '../../comun/utiles/tareas-programadas.js';
 import { PrismaServicio } from '../../prisma/prisma.servicio.js';
 
 @Injectable()
@@ -13,6 +14,7 @@ export class PaquetesCronServicio {
    */
   @Cron('0 3 * * *', { name: 'expirar-paquetes' })
   async expirarPaquetes(): Promise<{ expirados: number }> {
+    if (!tareasProgramadasHabilitadas()) return { expirados: 0 };
     const { count } = await this.prisma.paqueteRecargado.updateMany({
       where: {
         estado: 'ACTIVO',

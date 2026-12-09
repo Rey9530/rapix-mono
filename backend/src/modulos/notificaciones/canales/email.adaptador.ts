@@ -1,15 +1,19 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import nodemailer, { Transporter } from 'nodemailer';
+import { CompuertaSalienteServicio } from '../../../comun/compuerta-saliente/compuerta-saliente.servicio.js';
 import {
   CanalAdaptador,
   CanalNoConfiguradoError,
   ContextoEnvio,
+  referenciaDeNotificacion,
 } from './canal.adaptador.js';
 
 @Injectable()
 export class EmailAdaptador implements CanalAdaptador, OnModuleInit {
   private readonly logger = new Logger(EmailAdaptador.name);
   private transportador: Transporter | null = null;
+
+  constructor(private readonly compuerta: CompuertaSalienteServicio) {}
 
   onModuleInit(): void {
     const host = process.env.SMTP_HOST;
@@ -36,10 +40,19 @@ export class EmailAdaptador implements CanalAdaptador, OnModuleInit {
   }
 
   async enviar(ctx: ContextoEnvio): Promise<void> {
+    const { notificacion, usuario } = ctx;
+    if (
+      !this.compuerta.permitir({
+        canal: 'EMAIL',
+        accion: 'notificacion-smtp',
+        referencia: referenciaDeNotificacion(notificacion),
+      })
+    ) {
+      return;
+    }
     if (!this.disponible() || !this.transportador) {
       throw new CanalNoConfiguradoError('EMAIL');
     }
-    const { notificacion, usuario } = ctx;
     const destino = usuario?.email ?? notificacion.destino;
     if (!destino) throw new Error('EMAIL_SIN_DESTINO');
 

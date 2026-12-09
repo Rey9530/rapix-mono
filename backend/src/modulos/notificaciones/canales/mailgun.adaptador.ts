@@ -10,10 +10,12 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import formData from 'form-data';
 import Mailgun from 'mailgun.js';
+import { CompuertaSalienteServicio } from '../../../comun/compuerta-saliente/compuerta-saliente.servicio.js';
 import {
   CanalAdaptador,
   CanalNoConfiguradoError,
   ContextoEnvio,
+  referenciaDeNotificacion,
 } from './canal.adaptador.js';
 
 // Tipo estructural del cliente Mailgun. Evitamos importar `IMailgunClient`
@@ -38,6 +40,8 @@ export class MailgunAdaptador implements CanalAdaptador, OnModuleInit {
   private cliente: ClienteMailgun | null = null;
   private dominio = '';
   private remitente = '';
+
+  constructor(private readonly compuerta: CompuertaSalienteServicio) {}
 
   onModuleInit(): void {
     if (process.env.MAIL_DRIVER !== 'mailgun') {
@@ -78,10 +82,19 @@ export class MailgunAdaptador implements CanalAdaptador, OnModuleInit {
   }
 
   async enviar(ctx: ContextoEnvio): Promise<void> {
+    const { notificacion, usuario } = ctx;
+    if (
+      !this.compuerta.permitir({
+        canal: 'EMAIL',
+        accion: 'notificacion-mailgun',
+        referencia: referenciaDeNotificacion(notificacion),
+      })
+    ) {
+      return;
+    }
     if (!this.disponible() || !this.cliente) {
       throw new CanalNoConfiguradoError('EMAIL');
     }
-    const { notificacion, usuario } = ctx;
     const destino = usuario?.email ?? notificacion.destino;
     if (!destino) throw new Error('EMAIL_SIN_DESTINO');
 

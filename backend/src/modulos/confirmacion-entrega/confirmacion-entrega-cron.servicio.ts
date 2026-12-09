@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { tareasProgramadasHabilitadas } from '../../comun/utiles/tareas-programadas.js';
 import { PedidosServicio } from '../pedidos/pedidos.servicio.js';
 import { PrismaServicio } from '../../prisma/prisma.servicio.js';
 import { ConfirmacionEntregaServicio } from './confirmacion-entrega.servicio.js';
@@ -35,6 +36,7 @@ export class ConfirmacionEntregaCronServicio {
     name: 'confirmacion-entrega-timeouts',
   })
   async barrerTimeouts(): Promise<void> {
+    if (!tareasProgramadasHabilitadas()) return;
     const ahora = new Date();
     const vencidas = await this.prisma.confirmacionEntregaConversacion.findMany(
       {

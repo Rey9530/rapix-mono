@@ -5,6 +5,7 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { esquemaValidacionEnv } from './config/esquema-validacion.js';
+import { CompuertaSalienteModulo } from './comun/compuerta-saliente/compuerta-saliente.modulo.js';
 import { JwtAutenticacionGuardia } from './comun/guardias/jwt-autenticacion.guardia.js';
 import { RolesGuardia } from './comun/guardias/roles.guardia.js';
 import { PrismaModulo } from './prisma/prisma.modulo.js';
@@ -45,6 +46,7 @@ import { ConfiguracionModulo } from './modulos/configuracion/configuracion.modul
     ]),
     EventEmitterModule.forRoot({ wildcard: true, maxListeners: 20 }),
     ScheduleModule.forRoot(),
+    CompuertaSalienteModulo,
     PrismaModulo,
     RedisModulo,
     ArchivosModulo,
