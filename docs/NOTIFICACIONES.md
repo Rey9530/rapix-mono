@@ -43,19 +43,37 @@ Update notificaciones.estado = ENVIADO | FALLIDO
 | Evento | Vendedor | Repartidor | Cliente Final | Admin |
 |--------|----------|------------|---------------|-------|
 | `PEDIDO_CREADO` | EMAIL | — | WHATSAPP (link seguimiento) | — |
-| `PEDIDO_ASIGNADO` | PUSH | PUSH | — | — |
+| `PEDIDO_ASIGNADO` | — | PUSH | — | — |
 | `PEDIDO_RIDER_EN_TIENDA` | PUSH | — | — | — |
-| `PEDIDO_RECOGIDO` | PUSH | — | WHATSAPP + PUSH | — |
+| `PEDIDO_RECOGIDO` | — | — | WHATSAPP + PUSH | — |
 | `PEDIDO_EN_TRANSITO` | — | — | PUSH/WHATSAPP | — |
+| `PEDIDO_EN_PUNTO_INTERCAMBIO` | — | — | — | — |
 | `PEDIDO_EN_REPARTO` | PUSH | — | WHATSAPP + PUSH | — |
 | `PEDIDO_ENTREGADO` | PUSH + EMAIL | — | EMAIL | — |
 | `PEDIDO_FALLIDO` | PUSH | — | WHATSAPP | PUSH |
-| `PEDIDO_CANCELADO` | PUSH | PUSH (si asignado) | WHATSAPP | — |
+| `PEDIDO_DEVUELTO` | PUSH + EMAIL | — | — | — |
+| `PEDIDO_CANCELADO` | — | PUSH (si asignado) | WHATSAPP | — |
 | `CIERRE_ENVIADO` | — | — | — | PUSH + EMAIL |
 | `CIERRE_APROBADO` | — | PUSH | — | — |
 | `CIERRE_RECHAZADO` | — | PUSH + EMAIL | — | — |
 | `PAQUETE_SALDO_BAJO` (<10) | PUSH + EMAIL | — | — | — |
 | `PAQUETE_AGOTADO` | PUSH + EMAIL | — | — | — |
+
+### Política de avisos de proceso al vendedor
+
+El vendedor solo recibe los avisos de proceso que le exigen saber o hacer algo. Los decide `PedidoEventosManejador` (`notificaciones/manejadores/pedido-eventos.manejador.ts`) y están cubiertos por `pedido-eventos.manejador.spec.ts`.
+
+| Cambio de estado | Plantilla | Canales |
+|------------------|-----------|---------|
+| → `EN_REPARTO` | `PEDIDO_EN_REPARTO_VENDEDOR` | PUSH |
+| `FALLIDO` → `EN_REPARTO` (reintento) | `PEDIDO_REINTENTANDO_VENDEDOR` | PUSH |
+| → `ENTREGADO` | `PEDIDO_ENTREGADO_VENDEDOR` | PUSH + EMAIL |
+| → `FALLIDO` | `PEDIDO_FALLIDO_VENDEDOR` | PUSH |
+| → `DEVUELTO` | `PEDIDO_DEVUELTO_VENDEDOR` | PUSH + EMAIL |
+
+**No se le avisa** al crear, asignar (`ASIGNADO`), recoger (`RECOGIDO`), llegar al punto de intercambio (`EN_PUNTO_INTERCAMBIO`) ni cancelar (`CANCELADO`). Tampoco cuando el destinatario no responde a la confirmación de entrega o no se le pudo contactar: ese resultado queda en el pedido (`entregaConfirmada = false`, `notaRider`) para el repartidor y el admin. Se mantienen `PEDIDO_CLIENTE_RECHAZO_VENDEDOR` (el destinatario dijo que no podrá recibir) y `PEDIDO_RIDER_EN_TIENDA_VENDEDOR` (el repartidor avisa que está en el local), además de los avisos de cuenta (paquetes, depósitos, verificación de correo).
+
+> La columna «Cliente Final» de la matriz describe el diseño original. Hoy el único contacto automático con el destinatario es la conversación de confirmación de entrega (`ConfirmacionEntregaModulo`), que arranca en `RECOGIDO`.
 
 ## 💾 Modelos de Datos
 

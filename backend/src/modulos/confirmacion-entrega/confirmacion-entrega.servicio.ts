@@ -968,7 +968,10 @@ export class ConfirmacionEntregaServicio {
   }
 
   // ───────────────────────────────────────────────────────────
-  // 4) Notificacion al vendedor (FCM).
+  // 4) Resultado de la confirmacion: marca el pedido y, solo si el cliente
+  //    RECHAZO la entrega, avisa al vendedor (FCM). Los motivos «sin
+  //    respuesta» y «sin contacto» ya no generan aviso al vendedor: quedan
+  //    registrados en el pedido (`notaRider`) para el rider y el admin.
   // ───────────────────────────────────────────────────────────
 
   async notificarTimeoutVendedor(
@@ -1002,26 +1005,26 @@ export class ConfirmacionEntregaServicio {
       return;
     }
 
-    const cs = conv.pedido.codigoSeguimiento;
-    const { clave, params } = this.resolverPlantillaVendedor(motivo, {
-      codigoSeguimiento: cs,
-      nombreCliente: conv.pedido.nombreCliente,
-      notaRider: conv.pedido.notaRider,
-    });
-    const { titulo, cuerpo } = renderizarPlantilla(clave, params);
-
-    await this.notif.enviar({
-      usuarioId: conv.pedido.vendedor.usuario.id,
-      canal: 'PUSH',
-      titulo,
-      cuerpo,
-      datos: {
-        plantillaClave: clave,
-        pedidoId: conv.pedido.id,
-        codigoSeguimiento: cs,
-        motivo,
-      },
-    });
+    if (motivo === 'RECHAZADA') {
+      const cs = conv.pedido.codigoSeguimiento;
+      const clave: ClavePlantilla = 'PEDIDO_CLIENTE_RECHAZO_VENDEDOR';
+      const { titulo, cuerpo } = renderizarPlantilla(clave, [
+        cs,
+        conv.pedido.notaRider ?? 'sin detalle',
+      ]);
+      await this.notif.enviar({
+        usuarioId: conv.pedido.vendedor.usuario.id,
+        canal: 'PUSH',
+        titulo,
+        cuerpo,
+        datos: {
+          plantillaClave: clave,
+          pedidoId: conv.pedido.id,
+          codigoSeguimiento: cs,
+          motivo,
+        },
+      });
+    }
 
     // Para los motivos que implican falta de respuesta (TIMEOUT/SIN_TELEFONO/FALLO_ENVIO_INICIAL)
     // marcamos el pedido si todavia no se habia actualizado por la IA.
@@ -1044,41 +1047,6 @@ export class ConfirmacionEntregaServicio {
   // ───────────────────────────────────────────────────────────
   // Helpers
   // ───────────────────────────────────────────────────────────
-
-  private resolverPlantillaVendedor(
-    motivo: MotivoNotificacionVendedor,
-    ctx: {
-      codigoSeguimiento: string;
-      nombreCliente: string;
-      notaRider: string | null;
-    },
-  ): { clave: ClavePlantilla; params: Array<string | number> } {
-    switch (motivo) {
-      case 'TIMEOUT':
-        return {
-          clave: 'PEDIDO_CLIENTE_SIN_RESPUESTA_VENDEDOR',
-          params: [ctx.codigoSeguimiento, ctx.nombreCliente],
-        };
-      case 'SIN_TELEFONO':
-        return {
-          clave: 'PEDIDO_CLIENTE_SIN_CONTACTO_VENDEDOR',
-          params: [ctx.codigoSeguimiento, 'Sin WhatsApp registrado'],
-        };
-      case 'FALLO_ENVIO_INICIAL':
-        return {
-          clave: 'PEDIDO_CLIENTE_SIN_CONTACTO_VENDEDOR',
-          params: [
-            ctx.codigoSeguimiento,
-            'No se pudo enviar mensaje por WhatsApp',
-          ],
-        };
-      case 'RECHAZADA':
-        return {
-          clave: 'PEDIDO_CLIENTE_RECHAZO_VENDEDOR',
-          params: [ctx.codigoSeguimiento, ctx.notaRider ?? 'sin detalle'],
-        };
-    }
-  }
 
   private notaPedidoPorMotivo(
     motivo: Exclude<MotivoNotificacionVendedor, 'RECHAZADA'>,

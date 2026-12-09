@@ -21,10 +21,6 @@ export const PLANTILLAS_ES = {
     cuerpo:
       'Hemos recibido tu pedido {{1}}. Te avisaremos cuando esté en camino.',
   },
-  PEDIDO_ASIGNADO_VENDEDOR: {
-    titulo: 'Pedido {{1}} asignado',
-    cuerpo: 'Un repartidor irá por tu pedido {{1}}.',
-  },
   PEDIDO_RIDER_EN_TIENDA_VENDEDOR: {
     titulo: 'Tu rider está en el local',
     cuerpo: 'El rider {{1}} ya está en el local por los paquetes.',
@@ -32,20 +28,6 @@ export const PLANTILLAS_ES = {
   PEDIDO_ASIGNADO_REPARTIDOR: {
     titulo: 'Nuevo pedido para recoger',
     cuerpo: 'Tienes un nuevo pedido asignado: {{1}}.',
-  },
-  PEDIDO_RECOGIDO_VENDEDOR: {
-    titulo: 'Pedido {{1}} recogido',
-    cuerpo: 'El repartidor ya tiene tu pedido y va al punto de intercambio.',
-  },
-  PEDIDO_CLIENTE_SIN_RESPUESTA_VENDEDOR: {
-    titulo: 'Cliente sin responder',
-    cuerpo:
-      'El cliente {{2}} del pedido {{1}} no respondió a la confirmación de entrega.',
-  },
-  PEDIDO_CLIENTE_SIN_CONTACTO_VENDEDOR: {
-    titulo: 'No pudimos contactar al cliente',
-    cuerpo:
-      'No pudimos contactar por WhatsApp al cliente del pedido {{1}}. Motivo: {{2}}.',
   },
   PEDIDO_CLIENTE_RECHAZO_VENDEDOR: {
     titulo: 'Cliente rechazó la entrega',
@@ -85,10 +67,6 @@ export const PLANTILLAS_ES = {
     titulo: 'Entrega fallida: {{1}}',
     cuerpo: 'El pedido {{1}} falló. Motivo: {{2}}.',
   },
-  PEDIDO_CANCELADO_VENDEDOR: {
-    titulo: 'Pedido {{1}} cancelado',
-    cuerpo: 'El pedido {{1}} fue cancelado.',
-  },
   PEDIDO_CANCELADO_REPARTIDOR: {
     titulo: 'Pedido {{1}} cancelado',
     cuerpo: 'El pedido {{1}} fue cancelado; ya no es necesario continuar.',
@@ -108,10 +86,6 @@ export const PLANTILLAS_ES = {
   PEDIDO_DESASIGNADO_REPARTIDOR: {
     titulo: 'Pedido {{1}} reasignado',
     cuerpo: 'El pedido {{1}} fue reasignado a otro repartidor.',
-  },
-  PEDIDO_EN_INTERCAMBIO_VENDEDOR: {
-    titulo: 'Pedido {{1}} en punto de intercambio',
-    cuerpo: 'Tu pedido {{1}} llegó al punto de intercambio.',
   },
   PEDIDO_EN_INTERCAMBIO_CLIENTE: {
     titulo: 'Pedido {{1}} en punto de intercambio',

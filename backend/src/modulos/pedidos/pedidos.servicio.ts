@@ -1111,7 +1111,16 @@ export class PedidosServicio {
       extrasUpdate,
       dentroDeTx,
     } = params;
+    let desde: EstadoPedido = hacia;
     const actualizado = await this.prisma.$transaction(async (tx) => {
+      // Estado ANTERIOR al cambio: los manejadores lo necesitan (p. ej. para
+      // distinguir un reintento, FALLIDO -> EN_REPARTO). Antes se emitía el
+      // estado ya actualizado y `desde` siempre era igual a `hacia`.
+      const previo = await tx.pedido.findUnique({
+        where: { id: pedidoId },
+        select: { estado: true },
+      });
+      if (previo) desde = previo.estado;
       const p = await tx.pedido.update({
         where: { id: pedidoId },
         data: { estado: hacia, ...(extrasUpdate ?? {}) },
@@ -1129,7 +1138,7 @@ export class PedidosServicio {
       if (dentroDeTx) await dentroDeTx(tx, p);
       return p;
     });
-    this.emitirCambio(pedidoId, actualizado.estado, hacia, actorId);
+    this.emitirCambio(pedidoId, desde, hacia, actorId);
     return actualizado;
   }
 

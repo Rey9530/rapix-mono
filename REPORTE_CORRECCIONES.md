@@ -15,7 +15,7 @@ Rama: `feat/correcciones-dic-2026` (sin push, un commit por ítem). Todo se prob
 | C7 – Comprobantes de entrega no se ven en la app del cliente | Bug (solicitado el 8 dic) | ✅ Completado |
 | A1 – Deshabilitar repartidores por zona para la asignación | Bug + mejora (solicitado el 8 dic) | ✅ Completado (requiere volver a guardar la zona tras desplegar) |
 | R3 – Un solo «Total a cobrar» | Mejora | ⏳ Pendiente |
-| C1 – Limitar notificaciones al vendedor | Mejora | ⏳ Pendiente |
+| C1 – Limitar notificaciones al vendedor | Mejora | ✅ Completado |
 | C2 – Nombre del destinatario en plantillas | Mejora | ⏳ Pendiente |
 | C4 – Múltiples locales | Mejora | ⏳ Pendiente |
 | C5 – Aviso de cuenta bancaria | Mejora | ⏳ Pendiente |
@@ -377,3 +377,71 @@ Todos los pedidos de las pruebas eran de la tienda de prueba y se borraron al te
 - La asignación manual sigue permitiendo elegir a un repartidor deshabilitado (es una decisión explícita del administrador); el panel lo señala con una etiqueta.
 - Si ningún repartidor de la zona recibe pedidos, los pedidos nuevos quedan en «pendiente de asignación».
 - La marca «Primario» sigue sin influir en la asignación automática (reparte por carga). Si se quiere que el primario tenga prioridad, es un cambio pequeño; no se hizo por no haberse pedido.
+
+---
+
+## C1 – Limitar las notificaciones de proceso al vendedor
+
+**Situación anterior**
+
+Por cada pedido el vendedor recibía hasta 8 avisos de proceso: asignado, recogido, en punto de intercambio, en reparto, entregado, fallido, devuelto y cancelado, más los avisos del bot de confirmación cuando el destinatario no respondía o no se le podía contactar.
+
+**Avisos que se conservan (vendedor)**
+
+| Momento | Plantilla | Canales |
+|---|---|---|
+| El pedido sale a reparto | `PEDIDO_EN_REPARTO_VENDEDOR` | Push |
+| Se reintenta una entrega fallida | `PEDIDO_REINTENTANDO_VENDEDOR` | Push |
+| Entregado | `PEDIDO_ENTREGADO_VENDEDOR` | Push + correo |
+| Entrega fallida | `PEDIDO_FALLIDO_VENDEDOR` | Push |
+| Devuelto | `PEDIDO_DEVUELTO_VENDEDOR` | Push + correo |
+
+**Avisos eliminados (vendedor)**
+
+| Aviso eliminado | Plantilla retirada | Texto que recibía |
+|---|---|---|
+| Pedido asignado | `PEDIDO_ASIGNADO_VENDEDOR` | «Pedido X asignado – Un repartidor irá por tu pedido X.» |
+| Pedido recogido | `PEDIDO_RECOGIDO_VENDEDOR` | «Pedido X recogido – El repartidor ya tiene tu pedido y va al punto de intercambio.» |
+| En punto de intercambio | `PEDIDO_EN_INTERCAMBIO_VENDEDOR` | «Pedido X en punto de intercambio – Tu pedido X llegó al punto de intercambio.» |
+| Pedido cancelado | `PEDIDO_CANCELADO_VENDEDOR` | «Pedido X cancelado – El pedido X fue cancelado.» |
+| Destinatario sin responder | `PEDIDO_CLIENTE_SIN_RESPUESTA_VENDEDOR` | «Cliente sin responder – El cliente … del pedido X no respondió a la confirmación de entrega.» |
+| Destinatario sin contacto | `PEDIDO_CLIENTE_SIN_CONTACTO_VENDEDOR` | «No pudimos contactar al cliente – No pudimos contactar por WhatsApp al cliente del pedido X.» |
+
+Cuando el destinatario no responde o no se le puede contactar, el resultado se sigue guardando en el pedido (entrega no confirmada y nota para el repartidor); solo deja de avisarse al vendedor.
+
+**No se tocó**
+
+- Avisos a repartidores (pedido asignado, cancelado, modificado, reasignado) y a administradores (entrega fallida, cierres).
+- Avisos de cuenta del vendedor: paquetes, depósitos, verificación de correo, recuperación de contraseña.
+- `PEDIDO_CLIENTE_RECHAZO_VENDEDOR` («el cliente no podrá recibir el envío»): no está en la lista a eliminar y obliga al vendedor a actuar. **Si también se quiere quitar, es una línea.**
+- `PEDIDO_RIDER_EN_TIENDA_VENDEDOR` («tu rider está en el local»): es el aviso manual que R4 va a sustituir por «Ya llegué».
+
+**Defecto corregido de paso**
+
+El aviso «Reintentando entrega» **nunca se enviaba**: al cambiar de estado, el backend informaba como estado anterior el estado ya actualizado, así que un reintento (fallido → en reparto) se veía como un reparto normal. Ahora se lee el estado anterior dentro de la misma transacción (`pedidos.servicio.ts`, `transicionar`).
+
+**Cambios**
+
+- `backend/src/modulos/notificaciones/manejadores/pedido-eventos.manejador.ts`: se retiran los cuatro avisos de estado al vendedor.
+- `backend/src/modulos/confirmacion-entrega/confirmacion-entrega.servicio.ts`: el resultado «sin respuesta / sin contacto» ya no envía push al vendedor.
+- `backend/src/modulos/notificaciones/plantillas/es.ts`: se eliminan las seis plantillas retiradas.
+- `backend/src/modulos/pedidos/pedidos.servicio.ts`: estado anterior correcto en el evento de cambio de estado.
+- `docs/NOTIFICACIONES.md`: matriz actualizada y nueva sección con la política de avisos al vendedor.
+
+**Cómo se probó**
+
+Con el backend local en `dry-run` se recorrieron por HTTP tres pedidos de la tienda de prueba (todas las transiciones respondieron `200`) y se leyó en el log qué avisos se habrían enviado:
+
+| Recorrido | Avisos al vendedor | Otros avisos |
+|---|---|---|
+| Recoger → en tránsito → intercambio → reparto → fallar → reintentar → fallar → devolver | En reparto · Fallido · **Reintentando** · Fallido · Devuelto (push + correo) | Entrega fallida a los administradores |
+| Cancelar (vendedor) | Ninguno | Cancelado al repartidor asignado |
+| Recoger → … → entregar con foto | En reparto · Entregado (push + correo) | — |
+| Recoger un pedido con teléfono de destinatario inválido | Ninguno (antes: «No pudimos contactar al cliente») | El pedido queda con «Sin WhatsApp registrado» |
+
+Ningún aviso de asignado, recogido, intercambio ni cancelado llegó al vendedor. Todas las líneas fueron `[DRY-RUN] … NO enviado`, incluido el mensaje de WhatsApp al destinatario de prueba. 13 pruebas unitarias nuevas (`pedido-eventos.manejador.spec.ts`); 51 en verde. Los pedidos de prueba se borraron al terminar.
+
+**Pendiente / límites**
+
+- La app del cliente no tiene ajustes de notificaciones por tipo; la política es fija en el backend.
+- No se probó la recepción real de un push (prohibido con esta copia). Si se quiere ver en un teléfono, hay que hacerlo con una cuenta y un dispositivo de prueba.

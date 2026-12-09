@@ -28,10 +28,15 @@ export class PedidoEventosManejador {
     private readonly prisma: PrismaServicio,
   ) {}
 
-  // Nota: no se notifica al crear el pedido. El correo PEDIDO_CREADO_VENDEDOR
-  // al vendedor se eliminó deliberadamente. El primer contacto automático al
-  // vendedor ocurre al pasar a ASIGNADO (PUSH), y al cliente al pasar a
-  // RECOGIDO (ConfirmacionEntregaModulo).
+  // Avisos de proceso al VENDEDOR. Solo recibe los que le exigen saber o
+  // hacer algo:
+  //   · EN_REPARTO (y su variante «reintentando» si viene de FALLIDO)
+  //   · ENTREGADO
+  //   · FALLIDO
+  //   · DEVUELTO
+  // No se le avisa al crear, asignar, recoger, llegar al punto de
+  // intercambio ni cancelar (la cancelación la hace él mismo o el admin).
+  // Los avisos a repartidores y administradores no cambian.
 
   @OnEvent(EventosDominio.PedidoEstadoCambiado, { async: true })
   async alCambiarEstado(evento: PedidoEstadoCambiadoEvento): Promise<void> {
@@ -52,13 +57,7 @@ export class PedidoEventosManejador {
     // RECOGIDO. Aqui solo notificamos a vendedor, repartidor y admin.
     switch (evento.hacia) {
       case 'ASIGNADO':
-        await this.enviarPlantilla(
-          'PEDIDO_ASIGNADO_VENDEDOR',
-          pedido.vendedor.usuario.id,
-          ['PUSH'],
-          [cs],
-          datosPedido,
-        );
+        // Sin aviso al vendedor.
         if (pedido.repartidorRecogida) {
           await this.enviarPlantilla(
             'PEDIDO_ASIGNADO_REPARTIDOR',
@@ -71,14 +70,8 @@ export class PedidoEventosManejador {
         break;
 
       case 'RECOGIDO':
-        await this.enviarPlantilla(
-          'PEDIDO_RECOGIDO_VENDEDOR',
-          pedido.vendedor.usuario.id,
-          ['PUSH'],
-          [cs],
-          datosPedido,
-        );
-        // El contacto al cliente en RECOGIDO lo maneja ConfirmacionEntregaModulo.
+        // Sin aviso al vendedor. El contacto al cliente en RECOGIDO lo maneja
+        // ConfirmacionEntregaModulo.
         break;
 
       case 'EN_TRANSITO':
@@ -128,13 +121,7 @@ export class PedidoEventosManejador {
         break;
 
       case 'CANCELADO':
-        await this.enviarPlantilla(
-          'PEDIDO_CANCELADO_VENDEDOR',
-          pedido.vendedor.usuario.id,
-          ['PUSH'],
-          [cs],
-          datosPedido,
-        );
+        // Sin aviso al vendedor.
         if (pedido.repartidorRecogida) {
           await this.enviarPlantilla(
             'PEDIDO_CANCELADO_REPARTIDOR',
@@ -147,13 +134,7 @@ export class PedidoEventosManejador {
         break;
 
       case 'EN_PUNTO_INTERCAMBIO':
-        await this.enviarPlantilla(
-          'PEDIDO_EN_INTERCAMBIO_VENDEDOR',
-          pedido.vendedor.usuario.id,
-          ['PUSH'],
-          [cs],
-          datosPedido,
-        );
+        // Sin aviso al vendedor.
         break;
 
       case 'DEVUELTO':
