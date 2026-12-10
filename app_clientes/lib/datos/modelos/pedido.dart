@@ -231,6 +231,9 @@ class EventoPedido {
   String get titulo => switch (tipo) {
     'AVISO_EN_CAMINO' => 'El repartidor va en camino a tu local',
     'AVISO_LLEGADA' => 'El repartidor llegó a tu local',
+    // Cambió el día de entrega, no el estado del pedido: `estadoNuevo` trae
+    // el estado que ya tenía y no debe usarse como título.
+    'ENTREGA_REPROGRAMADA' => 'Cambio en la fecha de entrega',
     _ => (estadoNuevo ?? tipo).replaceAll('_', ' '),
   };
 

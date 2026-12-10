@@ -71,6 +71,7 @@ const ESCENARIOS = new Set([
 ]);
 
 let escenario = 'impresa';
+let clasificaciones = 0;
 let ultima = null;
 let peticiones = 0;
 
@@ -81,6 +82,49 @@ function responder(res, estado, cuerpo) {
     'request-id': `req_simulado_${peticiones}`,
   });
   res.end(texto);
+}
+
+// Clasificador de juguete para probar la coordinación de entrega sin llamar a
+// nadie. Reglas fijas sobre el texto entre <mensaje> y </mensaje>; la fecha se
+// calcula desde la «Fecha de hoy» que trae la petición.
+const DIAS_SEMANA = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
+
+function clasificar(peticion) {
+  const hoy = /Fecha de hoy: (\d{4}-\d{2}-\d{2})/.exec(peticion)?.[1] ?? null;
+  const texto = (/<mensaje>\n([\s\S]*)\n<\/mensaje>/.exec(peticion)?.[1] ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  const base = { dia: null, franja: null, resumen: null };
+  if (/no me escriban|dejen de escribir/.test(texto)) return { ...base, intencion: 'BAJA' };
+  if (/persona|agente|humano|queja/.test(texto)) return { ...base, intencion: 'PIDE_PERSONA' };
+  if (/el otro|cada paquete/.test(texto)) return { ...base, intencion: 'DISTINGUE_PAQUETES' };
+
+  const franja = /tarde|noche|despues de/.test(texto)
+    ? 'TARDE'
+    : /(por|en) la manana|temprano|antes de mediodia/.test(texto)
+      ? 'MANANA'
+      : null;
+  let dias = null;
+  const diaSemana = DIAS_SEMANA.findIndex((d) => new RegExp(`\\b${d}\\b`).test(texto));
+  if (/pasado manana/.test(texto)) dias = 2;
+  else if (/\b(en|dentro de) un mes\b/.test(texto)) dias = 30;
+  else if (hoy && diaSemana >= 0) {
+    const actual = new Date(`${hoy}T00:00:00Z`).getUTCDay();
+    dias = (diaSemana - actual + 7) % 7 || 7;
+  } else if (/(^|[^a-z])manana\b/.test(texto.replace(/(por|en) la manana/g, ''))) dias = 1;
+
+  if (dias !== null || franja) {
+    const dia =
+      hoy && dias !== null
+        ? new Date(new Date(`${hoy}T00:00:00Z`).getTime() + dias * 86_400_000).toISOString().slice(0, 10)
+        : null;
+    const resumen = /porque|trabaj|viaj|no (voy a )?est/.test(texto) ? 'Dijo que hoy no puede recibirlo.' : null;
+    return { intencion: 'PROPONE_FECHA', dia, franja, resumen };
+  }
+  if (/^(si|claro|correcto|de acuerdo|ahi estare)\b/.test(texto)) return { ...base, intencion: 'CONFIRMA' };
+  if (/^no\b|no puedo|no estare/.test(texto)) return { ...base, intencion: 'NIEGA' };
+  return { ...base, intencion: 'FUERA_DE_CONTEXTO' };
 }
 
 function errorApi(res, estado, tipo, mensaje) {
@@ -112,7 +156,7 @@ function leerCuerpo(req) {
 const servidor = http.createServer(async (req, res) => {
   try {
     if (req.method === 'GET' && req.url === '/__estado') {
-      return responder(res, 200, { escenario, peticiones, ultima });
+      return responder(res, 200, { escenario, peticiones, clasificaciones, ultima });
     }
     if (req.method === 'POST' && req.url === '/__escenario') {
       const { nombre } = JSON.parse(await leerCuerpo(req));
@@ -146,6 +190,22 @@ const servidor = http.createServer(async (req, res) => {
 
     if (!conClave) {
       return errorApi(res, 401, 'authentication_error', 'falta la clave');
+    }
+
+    // Coordinación de entrega (W1): clasificación de un texto, sin imagen.
+    const esClasificacion =
+      typeof cuerpo.system === 'string' && cuerpo.system.startsWith('Clasificas respuestas de WhatsApp');
+    if (esClasificacion) {
+      if (!ultima.conEsquema) {
+        return errorApi(res, 400, 'invalid_request_error', 'se esperaba un esquema de salida');
+      }
+      if (escenario === 'error500') return errorApi(res, 500, 'api_error', 'fallo interno simulado');
+      if (escenario === 'clave-invalida') {
+        return errorApi(res, 401, 'authentication_error', 'clave inválida simulada');
+      }
+      clasificaciones += 1;
+      const peticion = typeof contenido === 'string' ? contenido : '';
+      return responder(res, 200, mensaje(cuerpo.model, JSON.stringify(clasificar(peticion))));
     }
     if (!imagen || !ultima.conEsquema) {
       return errorApi(res, 400, 'invalid_request_error', 'se esperaba una imagen y un esquema de salida');

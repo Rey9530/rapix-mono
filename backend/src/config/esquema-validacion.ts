@@ -34,10 +34,9 @@ export const esquemaValidacionEnv = Joi.object({
 
   // Fase 6 — Notificaciones (todas opcionales: el adapter degrada
   // a FALLIDO con `mensajeError = CANAL_NO_CONFIGURADO` si faltan).
-  // DEPRECADO (Fase 8 — WhatsApp Baileys): WHATSAPP_API_VERSION,
-  // WHATSAPP_PHONE_NUMBER_ID y WHATSAPP_ACCESS_TOKEN ya no se usan; el canal
-  // WHATSAPP envia via Baileys. Se mantienen como `optional` para no romper
-  // despliegues existentes y se eliminaran cuando todos los entornos migren.
+  // WhatsApp Cloud API: las usa la coordinación de entrega cuando
+  // COORDINACION_ENTREGA_CANAL=cloud-api (ver más abajo). El canal WHATSAPP de
+  // las notificaciones sigue enviando por Baileys.
   WHATSAPP_API_VERSION: Joi.string().default('v20.0'),
   WHATSAPP_PHONE_NUMBER_ID: Joi.string().optional().allow(''),
   WHATSAPP_ACCESS_TOKEN: Joi.string().optional().allow(''),
@@ -120,6 +119,41 @@ export const esquemaValidacionEnv = Joi.object({
     .min(1000)
     .max(60000)
     .default(20000),
+
+  // Coordinación de entrega con el destinatario al pasar a RECOGIDO.
+  //   baileys   → flujo anterior (módulo confirmacion-entrega, WhatsApp Web).
+  //   cloud-api → flujo nuevo (módulo coordinacion-entrega, WhatsApp Cloud API).
+  //   apagado   → no se escribe al destinatario.
+  COORDINACION_ENTREGA_CANAL: Joi.string()
+    .valid('baileys', 'cloud-api', 'apagado')
+    .default('baileys'),
+  // Minutos sin respuesta para el recordatorio y para cerrar «sin respuesta».
+  COORDINACION_ENTREGA_RECORDATORIO_MINUTOS: Joi.number()
+    .integer()
+    .min(1)
+    .max(1440)
+    .default(30),
+  COORDINACION_ENTREGA_CIERRE_MINUTOS: Joi.number()
+    .integer()
+    .min(2)
+    .max(2880)
+    .default(60),
+  // Modelo que interpreta las respuestas del destinatario (solo clasifica).
+  ANTHROPIC_MODELO_COORDINACION: Joi.string().default('claude-haiku-5-5'),
+  // WhatsApp Cloud API. Usa también WHATSAPP_PHONE_NUMBER_ID,
+  // WHATSAPP_ACCESS_TOKEN y WHATSAPP_API_VERSION (más arriba).
+  //   WHATSAPP_APP_SECRET: valida la firma de los webhooks entrantes.
+  //   WHATSAPP_WEBHOOK_VERIFY_TOKEN: el que se escribe al registrar el webhook.
+  //   WHATSAPP_CLOUD_URL_BASE: solo para pruebas contra un servidor simulado.
+  //   WHATSAPP_LISTA_BLANCA: teléfonos (con código de país, separados por
+  //     coma) a los que sí se envía. Fuera de producción es obligatoria: sin
+  //     ella no sale nada aunque MODO_SALIENTE sea `real`.
+  WHATSAPP_APP_SECRET: Joi.string().optional().allow(''),
+  WHATSAPP_WEBHOOK_VERIFY_TOKEN: Joi.string().optional().allow(''),
+  WHATSAPP_CLOUD_URL_BASE: Joi.string()
+    .uri()
+    .default('https://graph.facebook.com'),
+  WHATSAPP_LISTA_BLANCA: Joi.string().optional().allow(''),
 
   // Interruptor global de envios salientes (push, correo, WhatsApp, SMS).
   // `dry-run` registra en el log lo que se habria enviado y no envia nada.

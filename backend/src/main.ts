@@ -6,7 +6,8 @@ import { AppModule } from './app.module.js';
 import { configurarSwagger } from './config/swagger.js';
 
 async function arrancar() {
-  const app = await NestFactory.create(AppModule);
+  // `rawBody`: el webhook de WhatsApp valida la firma sobre el cuerpo crudo.
+  const app = await NestFactory.create(AppModule, { rawBody: true });
 
   app.setGlobalPrefix(process.env.API_PREFIX ?? 'api/v1');
   app.use(helmet());

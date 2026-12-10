@@ -56,6 +56,10 @@ class RutaDelDia {
   /// Pedidos que no tienen coordenadas y por eso no entran en la ruta.
   final List<Pedido> sinUbicacion;
 
+  /// Entregas que el destinatario pidió recibir otro día: no son paradas de
+  /// la ruta de hoy, ni se pintan en el mapa, ni cuentan como paradas.
+  final List<Pedido> reprogramados;
+
   final double distanciaMetros;
   final double duracionSegundos;
 
@@ -70,6 +74,7 @@ class RutaDelDia {
     required this.paradas,
     required this.trazado,
     this.sinUbicacion = const [],
+    this.reprogramados = const [],
     this.distanciaMetros = 0,
     this.duracionSegundos = 0,
     this.aproximada = false,
@@ -131,11 +136,13 @@ class RutaDelDia {
   RutaDelDia copiarCon({
     List<ParadaRuta>? paradas,
     List<Pedido>? sinUbicacion,
+    List<Pedido>? reprogramados,
   }) {
     return RutaDelDia(
       paradas: paradas ?? this.paradas,
       trazado: trazado,
       sinUbicacion: sinUbicacion ?? this.sinUbicacion,
+      reprogramados: reprogramados ?? this.reprogramados,
       distanciaMetros: distanciaMetros,
       duracionSegundos: duracionSegundos,
       aproximada: aproximada,

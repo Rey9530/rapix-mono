@@ -23,6 +23,7 @@ import {
   ClavePlantilla,
   renderizarPlantilla,
 } from '../notificaciones/plantillas/es.js';
+import { noEntregarHoy } from '../coordinacion-entrega/fechas-entrega.js';
 import { conTotalesDeCobro } from '../pedidos/cobros-pedido.js';
 import { ActualizarUbicacionDto } from './dto/actualizar-ubicacion.dto.js';
 import {
@@ -258,11 +259,16 @@ export class RepartidoresServicio {
 
   /**
    * Pedidos del repartidor, cada uno con `totalACobrarRecogida` y
-   * `totalACobrarEntrega`: la app muestra esos montos y no calcula.
+   * `totalACobrarEntrega`: la app muestra esos montos y no calcula. También
+   * con `noEntregarHoy`: `true` si el destinatario pidió recibirlo otro día
+   * (el paquete no entra en la ruta de hoy).
    */
   async pedidosDeRepartidor(usuarioId: string, tipo: TipoListaRepartidor) {
     const pedidos = await this.consultarPedidosDeRepartidor(usuarioId, tipo);
-    return pedidos.map((pedido) => conTotalesDeCobro(pedido));
+    return pedidos.map((pedido) => ({
+      ...conTotalesDeCobro(pedido),
+      noEntregarHoy: noEntregarHoy(pedido.entregaReprogramadaPara),
+    }));
   }
 
   private async consultarPedidosDeRepartidor(

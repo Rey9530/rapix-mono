@@ -1,0 +1,188 @@
+<div class="modal-header">
+  <h5 class="modal-title">Coordinación de entrega</h5>
+  <button type="button" class="btn-close" (click)="modal.dismiss()"></button>
+</div>
+
+<div class="modal-body">
+  @if (cargando() && !hilo()) {
+    <div class="text-center p-4">
+      <div class="spinner-border text-primary"></div>
+    </div>
+  } @else if (error(); as err) {
+    <div class="alert alert-warning mb-0">{{ err }}</div>
+  } @else if (hilo(); as h) {
+    <div
+      class="d-flex flex-wrap justify-content-between align-items-start mb-3"
+    >
+      <div>
+        <div class="fw-semibold">{{ h.nombreDestinatario }}</div>
+        <div class="small text-muted">+{{ h.telefono }}</div>
+      </div>
+      <div class="text-end">
+        <span class="badge bg-{{ color[h.estado] }}">{{
+          etiqueta[h.estado]
+        }}</span>
+        @if (h.estado === "ESCALADA" && h.motivoEscalada) {
+          <div class="small text-muted mt-1">
+            {{ motivo[h.motivoEscalada] ?? h.motivoEscalada }}
+          </div>
+        }
+      </div>
+    </div>
+
+    <ul class="list-group mb-3">
+      @for (p of h.pedidos; track p.id) {
+        <li class="list-group-item">
+          <div class="d-flex justify-content-between">
+            <a [routerLink]="['/pedidos', p.id]" (click)="modal.dismiss()">
+              {{ p.codigoSeguimiento }}
+            </a>
+            <span class="small text-muted">
+              {{ p.vendedor.nombreNegocio }} · {{ p.estado }}
+            </span>
+          </div>
+          <div class="small text-muted">{{ p.direccionDestino }}</div>
+          @if (p.entregaReprogramadaPara) {
+            <div class="small text-danger fw-semibold">
+              Reprogramado para el
+              {{ describirEntrega(p.entregaReprogramadaPara, p.franjaEntrega) }}
+            </div>
+          }
+          @if (p.notasCambioEntrega) {
+            <div class="small">
+              <span class="text-muted">Notas del cambio:</span>
+              {{ p.notasCambioEntrega }}
+            </div>
+          }
+          @if (p.notaRider) {
+            <div class="small">
+              <span class="text-muted">Nota para el repartidor:</span>
+              {{ p.notaRider }}
+            </div>
+          }
+        </li>
+      }
+    </ul>
+
+    <div class="conversacion mb-3">
+      @for (m of h.mensajes; track m.id) {
+        <div
+          class="mensaje"
+          [class.saliente]="m.direccion === 'SALIENTE'"
+          [class.agente]="m.autor === 'AGENTE'"
+        >
+          @if (m.tipo === "UBICACION" && m.latitud !== null) {
+            <a [href]="enlaceMapa(m)" target="_blank" rel="noopener">
+              📍 {{ m.texto }}
+            </a>
+          } @else {
+            {{ m.texto }}
+          }
+          <div class="pie">
+            {{ autor(m) }} · {{ m.creadoEn | date: "dd/MM, h:mm a" }}
+            @if (m.direccion === "SALIENTE" && m.estadoEnvio) {
+              · {{ estadoEnvio(m) }}
+            }
+          </div>
+        </div>
+      }
+    </div>
+
+    @if (motivoSinRespuesta(h); as aviso) {
+      <div class="alert alert-light border small">{{ aviso }}</div>
+    } @else {
+      <div class="input-group mb-3">
+        <textarea
+          class="form-control"
+          rows="2"
+          maxlength="1000"
+          placeholder="Escribe al destinatario…"
+          [(ngModel)]="respuesta"
+        ></textarea>
+        <button
+          type="button"
+          class="btn btn-primary"
+          [disabled]="enviando() || !respuesta.trim()"
+          (click)="responder()"
+        >
+          Enviar
+        </button>
+      </div>
+    }
+
+    @if (!h.cerradoEn) {
+      <hr />
+      <h6>Cerrar la coordinación</h6>
+      <div class="d-flex flex-wrap gap-2">
+        <button
+          type="button"
+          class="btn btn-sm btn-outline-success"
+          [disabled]="enviando()"
+          (click)="resolver('CONFIRMADA')"
+        >
+          Recibe hoy
+        </button>
+        <button
+          type="button"
+          class="btn btn-sm btn-outline-primary"
+          [disabled]="enviando()"
+          (click)="reprogramando.set(!reprogramando())"
+        >
+          Reprogramar…
+        </button>
+        <button
+          type="button"
+          class="btn btn-sm btn-outline-secondary"
+          [disabled]="enviando()"
+          (click)="resolver('SIN_RESPUESTA')"
+        >
+          No se logró coordinar
+        </button>
+      </div>
+      @if (reprogramando()) {
+        <div class="row g-2 mt-2 align-items-end">
+          <div class="col-md-4">
+            <label class="form-label small mb-1">Día de entrega</label>
+            <input type="date" class="form-control" [(ngModel)]="dia" />
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small mb-1">Franja</label>
+            <select class="form-select" [(ngModel)]="franja">
+              <option value="MANANA">Mañana</option>
+              <option value="TARDE">Tarde</option>
+            </select>
+          </div>
+          <div class="col-md-5">
+            <label class="form-label small mb-1">Notas del cambio</label>
+            <input
+              type="text"
+              class="form-control"
+              maxlength="200"
+              placeholder="Motivo (opcional)"
+              [(ngModel)]="notas"
+            />
+          </div>
+          <div class="col-12">
+            <button
+              type="button"
+              class="btn btn-sm btn-primary"
+              [disabled]="enviando() || !dia"
+              (click)="resolver('REPROGRAMADA')"
+            >
+              Guardar nueva fecha
+            </button>
+          </div>
+        </div>
+      }
+    }
+  }
+</div>
+
+<div class="modal-footer">
+  <button type="button" class="btn btn-outline-secondary" (click)="cargar()">
+    Actualizar
+  </button>
+  <button type="button" class="btn btn-secondary" (click)="modal.dismiss()">
+    Cerrar
+  </button>
+</div>

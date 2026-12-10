@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/network/excepciones_api.dart';
 import '../../core/proveedores_globales.dart';
 import '../../data/modelos/pedido.dart';
+import '../../widgets/aviso_reprogramacion.dart';
 import '../../widgets/boton_con_carga.dart';
 import '../../widgets/secciones_detalle_pedido.dart';
 import '../../widgets/tarjeta_total_a_cobrar.dart';
@@ -52,6 +53,12 @@ class _Cuerpo extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        // Arriba de todo: si el destinatario pidió recibirlo otro día. Es
+        // informativo; no desactiva ninguna acción (el paquete se sigue
+        // recogiendo y moviendo por tránsito e intercambio).
+        AvisoReprogramacionEntrega(pedido: pedido),
+        if (TarjetaNotasCambioEntrega.aplicaPara(pedido))
+          TarjetaNotasCambioEntrega(pedido: pedido),
         if (pedido.urlFotoPaquete != null) ...[
           FotoPaquete(url: pedido.urlFotoPaquete!),
           const SizedBox(height: 12),
@@ -61,6 +68,8 @@ class _Cuerpo extends ConsumerWidget {
         // Lo primero que ve el repartidor: cuánto cobra (o que no cobra).
         TarjetaTotalACobrar(pedido: pedido, momento: MomentoCobro.recogida),
         const SizedBox(height: 6),
+        if (TarjetaNotaEntrega.aplicaPara(pedido))
+          TarjetaNotaEntrega(pedido: pedido),
         if (pedido.nombreCliente != null) TarjetaCliente(pedido: pedido),
         TarjetaUbicacion(
           titulo: 'Recogida',

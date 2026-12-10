@@ -54,6 +54,9 @@ Update notificaciones.estado = ENVIADO | FALLIDO
 | `PEDIDO_FALLIDO` | PUSH | — | WHATSAPP | PUSH |
 | `PEDIDO_DEVUELTO` | PUSH + EMAIL | — | — | — |
 | `PEDIDO_CANCELADO` | — | PUSH (si asignado) | WHATSAPP | — |
+| `PEDIDO_DESTINATARIO_CONFIRMO` (el destinatario confirmó por WhatsApp que recibe hoy) | PUSH | — | — | — |
+| `PEDIDO_ENTREGA_REPROGRAMADA` («No entregar hoy») | — | PUSH (repartidor de entrega, si asignado) | — | — |
+| `COORDINACION_ESCALADA` (una conversación necesita a una persona) | — | — | — | PUSH |
 | `CIERRE_ENVIADO` | — | — | — | PUSH + EMAIL |
 | `CIERRE_APROBADO` | — | PUSH | — | — |
 | `CIERRE_RECHAZADO` | — | PUSH + EMAIL | — | — |

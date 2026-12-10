@@ -29,6 +29,7 @@ import '../../caracteristicas/perfil/cuentas_bancarias/lista_cuentas_bancarias_p
 import '../../caracteristicas/perfil/locales/formulario_local_pantalla.dart';
 import '../../caracteristicas/perfil/locales/lista_locales_pantalla.dart';
 import '../../caracteristicas/perfil/aviso_llegada_pantalla.dart';
+import '../../caracteristicas/perfil/coordinacion_whatsapp/coordinacion_whatsapp_pantalla.dart';
 import '../../caracteristicas/perfil/editar_negocio_pantalla.dart';
 import '../../caracteristicas/perfil/perfil_pantalla.dart';
 import '../../caracteristicas/seguimiento/seguimiento_pantalla.dart';
@@ -267,6 +268,10 @@ final enrutadorAppProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'aviso-llegada',
                     builder: (_, _) => const AvisoLlegadaPantalla(),
+                  ),
+                  GoRoute(
+                    path: 'coordinacion-whatsapp',
+                    builder: (_, _) => const CoordinacionWhatsappPantalla(),
                   ),
                   GoRoute(
                     path: 'cuentas-bancarias',

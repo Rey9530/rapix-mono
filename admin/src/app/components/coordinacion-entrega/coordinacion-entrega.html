@@ -1,0 +1,179 @@
+<div class="container-fluid">
+  <div class="page-title mb-3">
+    <h3 class="m-0">Coordinación de entregas</h3>
+    <p class="text-muted mb-0">
+      Conversaciones de WhatsApp con los destinatarios para confirmar el lugar y
+      el día de entrega.
+    </p>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-body d-flex flex-wrap gap-2">
+      <button
+        type="button"
+        class="btn btn-sm"
+        [class.btn-primary]="!estado()"
+        [class.btn-outline-primary]="estado()"
+        (click)="filtrar(undefined)"
+      >
+        Todas ({{ totalGeneral() }})
+      </button>
+      @for (e of estados; track e) {
+        @if (totales()[e] || estado() === e || e === "ESCALADA") {
+          <button
+            type="button"
+            class="btn btn-sm"
+            [class]="
+              estado() === e
+                ? 'btn btn-sm btn-' + color[e]
+                : 'btn btn-sm btn-outline-' + color[e]
+            "
+            (click)="filtrar(e)"
+          >
+            {{ etiqueta[e] }} ({{ totales()[e] ?? 0 }})
+          </button>
+        }
+      }
+    </div>
+  </div>
+
+  @if (mensajeError(); as err) {
+    <div class="alert alert-danger">{{ err }}</div>
+  }
+
+  <div class="card">
+    <div class="table-responsive">
+      <table class="table table-hover mb-0 align-middle">
+        <thead>
+          <tr>
+            <th>Destinatario</th>
+            <th>Paquetes</th>
+            <th>Estado</th>
+            <th>Último mensaje</th>
+            <th>Actualizado</th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (cargando()) {
+            <tr>
+              <td colspan="5" class="text-center p-4">
+                <div class="spinner-border text-primary"></div>
+              </td>
+            </tr>
+          } @else if (datos().length === 0) {
+            <tr>
+              <td colspan="5" class="text-center p-4 text-muted">
+                No hay conversaciones{{ estado() ? " en este estado" : "" }}.
+              </td>
+            </tr>
+          } @else {
+            @for (h of datos(); track h.id) {
+              <tr class="fila-hilo" (click)="abrir(h)">
+                <td>
+                  <div>{{ h.nombreDestinatario }}</div>
+                  <div class="small text-muted">+{{ h.telefono }}</div>
+                </td>
+                <td>
+                  @for (p of h.pedidos; track p.id) {
+                    <a
+                      class="d-block small"
+                      [routerLink]="['/pedidos', p.id]"
+                      (click)="$event.stopPropagation()"
+                    >
+                      {{ p.codigoSeguimiento }}
+                    </a>
+                  }
+                </td>
+                <td>
+                  <span class="badge bg-{{ color[h.estado] }}">
+                    {{ etiqueta[h.estado] }}
+                  </span>
+                  @if (h.estado === "ESCALADA" && h.motivoEscalada) {
+                    <div class="small text-muted mt-1">
+                      {{ motivo[h.motivoEscalada] ?? h.motivoEscalada }}
+                    </div>
+                  }
+                </td>
+                <td>
+                  @if (h.ultimoMensaje; as m) {
+                    <div class="small ultimo-mensaje">
+                      <span class="text-muted">
+                        {{
+                          m.direccion === "ENTRANTE"
+                            ? "Destinatario:"
+                            : "Rapix:"
+                        }}
+                      </span>
+                      {{ m.texto }}
+                    </div>
+                  }
+                </td>
+                <td class="small text-muted">
+                  {{ h.actualizadoEn | date: "dd/MM/yyyy, h:mm a" }}
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  @if (totalPaginas() > 1) {
+    <nav class="mt-3">
+      <ul class="pagination">
+        <li class="page-item" [class.disabled]="pagina() === 1">
+          <button class="page-link" (click)="irPagina(pagina() - 1)">‹</button>
+        </li>
+        <li class="page-item active">
+          <span class="page-link">{{ pagina() }} / {{ totalPaginas() }}</span>
+        </li>
+        <li class="page-item" [class.disabled]="pagina() === totalPaginas()">
+          <button class="page-link" (click)="irPagina(pagina() + 1)">›</button>
+        </li>
+      </ul>
+    </nav>
+  }
+
+  <div class="card mt-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+      <h6 class="m-0">Teléfonos que pidieron no recibir mensajes</h6>
+      <button
+        type="button"
+        class="btn btn-sm btn-outline-secondary"
+        (click)="alternarBajas()"
+      >
+        {{ verBajas() ? "Ocultar" : "Ver bajas" }}
+      </button>
+    </div>
+    @if (verBajas()) {
+      <div class="card-body">
+        @if (bajas().length === 0) {
+          <p class="text-muted mb-0">Nadie ha pedido la baja.</p>
+        } @else {
+          <ul class="list-group list-group-flush">
+            @for (b of bajas(); track b.id) {
+              <li
+                class="list-group-item d-flex justify-content-between align-items-center px-0"
+              >
+                <span>
+                  +{{ b.telefono }}
+                  <span class="small text-muted">
+                    · desde el {{ b.registradaEn | date: "dd/MM/yyyy" }}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-danger"
+                  (click)="revertirBaja(b)"
+                >
+                  Revertir
+                </button>
+              </li>
+            }
+          </ul>
+        }
+      </div>
+    }
+  </div>
+</div>

@@ -5,6 +5,7 @@ import '../../core/proveedores_globales.dart';
 import '../../data/modelos/pedido.dart';
 import '../en_curso/proveedor_en_curso.dart';
 import '../entregas/proveedor_entregas.dart';
+import '../entregas/reprogramacion_entrega.dart';
 import '../recogidas/proveedor_recogidas.dart';
 import 'ruta_del_dia.dart';
 
@@ -94,7 +95,19 @@ class ControladorRuta extends FamilyAsyncNotifier<RutaDelDia, ModoRuta> {
       if (arg == ModoRuta.todas)
         ...await ref.watch(pedidosEnCursoProveedor.future),
     ];
-    final base = construirParadas(recogidas: recogidas, entregas: entregas);
+    // Las entregas que el destinatario pidió para otro día no entran en la
+    // ruta de hoy: ni paradas, ni marcadores, ni recuento. Las recogidas no
+    // se tocan: el paquete se recoge igual.
+    final separadas = separarReprogramados(entregas);
+    final vistos = <String>{};
+    final reprogramados = <Pedido>[
+      for (final p in separadas.reprogramados)
+        if (vistos.add(p.id)) p,
+    ];
+    final base = construirParadas(
+      recogidas: recogidas,
+      entregas: separadas.deHoy,
+    );
 
     _posicion ??= await ref.read(posicionConocidaRiderProveedor)();
 
@@ -106,9 +119,10 @@ class ControladorRuta extends FamilyAsyncNotifier<RutaDelDia, ModoRuta> {
       return _ultima = previa.copiarCon(
         paradas: [for (final p in previa.paradas) porClave[p.clave]!],
         sinUbicacion: base.sinUbicacion,
+        reprogramados: reprogramados,
       );
     }
-    return _calcular(base.paradas, base.sinUbicacion);
+    return _calcular(base.paradas, base.sinUbicacion, reprogramados);
   }
 
   /// Los mapas avisan aquí de cada posición nueva del GPS. Solo se recalcula
@@ -125,7 +139,9 @@ class ControladorRuta extends FamilyAsyncNotifier<RutaDelDia, ModoRuta> {
     try {
       final paradas = [...ruta.paradas]
         ..sort((a, b) => a.clave.compareTo(b.clave));
-      state = AsyncData(await _calcular(paradas, ruta.sinUbicacion));
+      state = AsyncData(
+        await _calcular(paradas, ruta.sinUbicacion, ruta.reprogramados),
+      );
     } finally {
       _recalculando = false;
     }
@@ -161,6 +177,7 @@ class ControladorRuta extends FamilyAsyncNotifier<RutaDelDia, ModoRuta> {
   Future<RutaDelDia> _calcular(
     List<ParadaRuta> paradas,
     List<Pedido> sinUbicacion,
+    List<Pedido> reprogramados,
   ) async {
     final origen = _posicion;
     _calculadaEn = ref.read(relojRutaProveedor)();
@@ -170,6 +187,7 @@ class ControladorRuta extends FamilyAsyncNotifier<RutaDelDia, ModoRuta> {
         paradas: const [],
         trazado: const [],
         sinUbicacion: sinUbicacion,
+        reprogramados: reprogramados,
         origen: origen,
       );
     }
@@ -184,6 +202,7 @@ class ControladorRuta extends FamilyAsyncNotifier<RutaDelDia, ModoRuta> {
         paradas: paradas,
         trazado: const [],
         sinUbicacion: sinUbicacion,
+        reprogramados: reprogramados,
       );
     }
 
@@ -211,6 +230,7 @@ class ControladorRuta extends FamilyAsyncNotifier<RutaDelDia, ModoRuta> {
                     ...ordenadas.map((p) => p.coordenada),
                   ],
             sinUbicacion: sinUbicacion,
+            reprogramados: reprogramados,
             distanciaMetros: respuesta.distanciaMetros,
             duracionSegundos: respuesta.duracionSegundos,
             aproximada: respuesta.aproximada || trazado.length < 2,
@@ -232,6 +252,7 @@ class ControladorRuta extends FamilyAsyncNotifier<RutaDelDia, ModoRuta> {
       paradas: ordenadas,
       trazado: trazado,
       sinUbicacion: sinUbicacion,
+      reprogramados: reprogramados,
       distanciaMetros: distancia,
       duracionSegundos: distancia / _velocidadUrbanaMps,
       aproximada: true,

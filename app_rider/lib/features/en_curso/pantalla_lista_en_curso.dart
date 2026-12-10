@@ -5,8 +5,10 @@ import 'package:go_router/go_router.dart';
 import '../../core/proveedores_globales.dart';
 import '../../data/modelos/pedido.dart';
 import '../../data/repositorios/pedidos_repositorio.dart';
+import '../../widgets/aviso_reprogramacion.dart';
 import '../../widgets/boton_con_carga.dart';
 import '../../widgets/tarjeta_pedido.dart';
+import '../entregas/reprogramacion_entrega.dart';
 import '../recogidas/agrupacion_recogidas.dart';
 import 'proveedor_en_curso.dart';
 
@@ -206,25 +208,44 @@ class _PantallaListaEnCursoState extends ConsumerState<PantallaListaEnCurso> {
                   ),
                   data: (lista) {
                     if (lista.isEmpty) return const _EstadoVacio();
+                    // Los reprogramados para otro día van aparte, al final;
+                    // se pueden seguir seleccionando y moviendo de estado.
+                    final separados = separarReprogramados(lista);
+                    final reprogramados = separados.reprogramados;
                     // Por tienda + local, igual que la lista de recogidas.
-                    final grupos = agruparPorTiendaYLocal(lista);
+                    final grupos = agruparPorTiendaYLocal(separados.deHoy);
+                    void alTocarPedido(Pedido p) {
+                      if (_modoSeleccion) {
+                        _toggleSeleccion(p);
+                      } else {
+                        context.go('/inicio/en-curso/${p.id}');
+                      }
+                    }
+
                     return ListView.builder(
                       padding: const EdgeInsets.symmetric(vertical: 8),
-                      itemCount: grupos.length,
-                      itemBuilder: (_, i) => _GrupoVendedor(
-                        grupo: grupos[i],
-                        estadoAnclado: _estadoAnclado,
-                        seleccionados: _seleccionados,
-                        modoSeleccion: _modoSeleccion,
-                        onTapPedido: (p) {
-                          if (_modoSeleccion) {
-                            _toggleSeleccion(p);
-                          } else {
-                            context.go('/inicio/en-curso/${p.id}');
-                          }
-                        },
-                        onLongPressPedido: _activarSeleccion,
-                      ),
+                      itemCount:
+                          grupos.length + (reprogramados.isEmpty ? 0 : 1),
+                      itemBuilder: (_, i) {
+                        if (i == grupos.length) {
+                          return _SeccionReprogramados(
+                            pedidos: reprogramados,
+                            estadoAnclado: _estadoAnclado,
+                            seleccionados: _seleccionados,
+                            modoSeleccion: _modoSeleccion,
+                            onTapPedido: alTocarPedido,
+                            onLongPressPedido: _activarSeleccion,
+                          );
+                        }
+                        return _GrupoVendedor(
+                          grupo: grupos[i],
+                          estadoAnclado: _estadoAnclado,
+                          seleccionados: _seleccionados,
+                          modoSeleccion: _modoSeleccion,
+                          onTapPedido: alTocarPedido,
+                          onLongPressPedido: _activarSeleccion,
+                        );
+                      },
                     );
                   },
                 ),
@@ -348,6 +369,44 @@ class _GrupoVendedor extends StatelessWidget {
           );
         }).toList(),
       ),
+    );
+  }
+}
+
+/// Sección «Reprogramados»: pedidos en curso cuya entrega el destinatario
+/// pidió para otro día. Conservan la selección múltiple y las transiciones.
+class _SeccionReprogramados extends StatelessWidget {
+  final List<Pedido> pedidos;
+  final EstadoPedido? estadoAnclado;
+  final Set<String> seleccionados;
+  final bool modoSeleccion;
+  final void Function(Pedido) onTapPedido;
+  final void Function(Pedido) onLongPressPedido;
+
+  const _SeccionReprogramados({
+    required this.pedidos,
+    required this.estadoAnclado,
+    required this.seleccionados,
+    required this.modoSeleccion,
+    required this.onTapPedido,
+    required this.onLongPressPedido,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        CabeceraReprogramados(cantidad: pedidos.length),
+        for (final p in pedidos)
+          TarjetaPedido(
+            pedido: p,
+            seleccionada: seleccionados.contains(p.id),
+            deshabilitada: modoSeleccion && p.estado != estadoAnclado,
+            onTap: () => onTapPedido(p),
+            onLongPress: modoSeleccion ? null : () => onLongPressPedido(p),
+          ),
+      ],
     );
   }
 }

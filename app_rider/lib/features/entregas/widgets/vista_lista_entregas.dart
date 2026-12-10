@@ -2,16 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../widgets/aviso_reprogramacion.dart';
 import '../../../widgets/boton_con_carga.dart';
 import '../../../widgets/tarjeta_pedido.dart';
 import '../../rutas/aviso_ruta.dart';
 import '../../rutas/proveedor_ruta.dart';
 import '../../rutas/ruta_del_dia.dart';
 import '../proveedor_entregas.dart';
+import '../reprogramacion_entrega.dart';
 
 /// Tab "Listado" de la pantalla de entregas. Muestra los pedidos pendientes
 /// de entrega del rider en el mismo orden que la pestaña «Ruta», con su
-/// número de parada. Los pedidos sin ubicación van al final.
+/// número de parada. Los pedidos sin ubicación van después y, al final, en
+/// la sección «Reprogramados», los que el destinatario pidió para otro día.
 ///
 /// La lista se refresca con pull-to-refresh y, al pulsar una tarjeta,
 /// navega al detalle del pedido en `/inicio/entregas/:id`.
@@ -85,16 +88,26 @@ class VistaListaEntregas extends ConsumerWidget {
               ],
             );
           }
-          final ordenados = ruta?.ordenar(lista) ?? lista;
+          // Los reprogramados para otro día salen de la ruta de hoy y van al
+          // final, en su propia sección y sin número de parada.
+          final separados = separarReprogramados(lista);
+          final deHoy = ruta?.ordenar(separados.deHoy) ?? separados.deHoy;
+          final reprogramados = separados.reprogramados;
+          final ordenados = [...deHoy, ...reprogramados];
           final primeroSinUbicacion = ruta == null
               ? -1
-              : ordenados.indexWhere((p) => ruta.numeroDeParada(p.id) == null);
+              : deHoy.indexWhere((p) => ruta.numeroDeParada(p.id) == null);
+          final primeroReprogramado =
+              reprogramados.isEmpty ? -1 : deHoy.length;
           return ListView.builder(
             padding: const EdgeInsets.symmetric(vertical: 8),
             itemCount: ordenados.length,
             itemBuilder: (context, index) {
               final pedido = ordenados[index];
-              final numero = ruta?.numeroDeParada(pedido.id);
+              final esReprogramado =
+                  primeroReprogramado >= 0 && index >= primeroReprogramado;
+              final numero =
+                  esReprogramado ? null : ruta?.numeroDeParada(pedido.id);
               final tarjeta = Stack(
                 children: [
                   TarjetaPedido(
@@ -109,6 +122,15 @@ class VistaListaEntregas extends ConsumerWidget {
                     ),
                 ],
               );
+              if (index == primeroReprogramado) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    CabeceraReprogramados(cantidad: reprogramados.length),
+                    tarjeta,
+                  ],
+                );
+              }
               if (index != primeroSinUbicacion) return tarjeta;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

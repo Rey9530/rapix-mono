@@ -10,6 +10,8 @@ import '../../nucleo/util/fechas.dart';
 import '../autenticacion/autenticacion_controlador.dart';
 import 'cuentas_bancarias/cuentas_bancarias_controlador.dart';
 import 'aviso_llegada_pantalla.dart';
+import 'coordinacion_whatsapp/coordinacion_whatsapp_controlador.dart';
+import 'coordinacion_whatsapp/coordinacion_whatsapp_pantalla.dart';
 import 'locales/locales_controlador.dart';
 
 class PerfilPantalla extends ConsumerWidget {
@@ -643,6 +645,13 @@ class _ListaAccesos extends ConsumerWidget {
           subtitulo: 'Suena cuando el repartidor ya está afuera',
           onTap: (ctx) => ctx.push(rutaAvisoLlegada),
         ),
+      if (esVendedor)
+        _AccesoItem(
+          icono: Icons.chat_outlined,
+          titulo: 'Coordinación por WhatsApp',
+          subtituloBuilder: (ctx, ref) => _resumenCoordinacionWhatsapp(ref),
+          onTap: (ctx) => ctx.push(rutaCoordinacionWhatsapp),
+        ),
       _AccesoItem(
         icono: Icons.notifications_outlined,
         titulo: 'Notificaciones',
@@ -704,6 +713,16 @@ class _ListaAccesos extends ConsumerWidget {
         if (lista.length == 1) return lista.first.nombre;
         return '${lista.length} locales';
       },
+    );
+  }
+
+  String _resumenCoordinacionWhatsapp(WidgetRef ref) {
+    final async = ref.watch(consentimientoWhatsappProvider);
+    return async.when(
+      loading: () => 'Cargando...',
+      error: (_, _) => 'No disponible',
+      data: (consentimiento) =>
+          consentimiento.autorizado ? 'Activa' : 'Inactiva',
     );
   }
 

@@ -59,6 +59,15 @@ enum TipoEventoPedido {
   AVISO_EN_CAMINO
   /// El repartidor avisó que ya llegó al local y espera afuera.
   AVISO_LLEGADA
+  /// El destinatario pidió recibir otro día (coordinación por WhatsApp) o un
+  /// admin cambió la fecha. `notas` lleva la nueva fecha y el motivo.
+  ENTREGA_REPROGRAMADA
+}
+
+/// Parte del día acordada con el destinatario para una entrega reprogramada.
+enum FranjaEntrega {
+  MANANA
+  TARDE
 }
 
 enum MetodoPago {
@@ -304,6 +313,10 @@ model PerfilVendedor {
   urlLogo        String?
   saldoRecargado Int      @default(0)
   limiteCredito  Decimal  @default(0) @db.Decimal(10, 2)
+  /// Cuándo declaró el vendedor que sus clientes aceptan que Rapix los contacte
+  /// por WhatsApp para coordinar la entrega. Nulo = no lo ha declarado: no se
+  /// escribe a sus destinatarios.
+  contactoWhatsappAutorizadoEn DateTime?
   creadoEn       DateTime @default(now())
   actualizadoEn  DateTime @updatedAt
 
@@ -522,6 +535,12 @@ model Pedido {
   notaRider            String?
   fechaContactoCliente DateTime?
 
+  // Reprogramación acordada con el destinatario (coordinación por WhatsApp).
+  // Mientras la fecha sea posterior a hoy, el paquete no debe entregarse.
+  entregaReprogramadaPara DateTime?      @db.Date
+  franjaEntrega           FranjaEntrega?
+  notasCambioEntrega      String?
+
   creadoEn      DateTime @default(now())
   actualizadoEn DateTime @updatedAt
 
@@ -538,6 +557,7 @@ model Pedido {
   comprobantes        ComprobanteEntrega[]
   movimientosCaja     MovimientoCajaRepartidor[]
   confirmacionEntrega ConfirmacionEntregaConversacion?
+  coordinacionEntrega CoordinacionEntregaPaquete?
 
   @@index([estado])
   @@index([vendedorId, creadoEn])
@@ -994,6 +1014,172 @@ model ConfirmacionEntregaIntercambio {
 
   @@index([conversacionId, creadoEn])
   @@map("confirmacion_entrega_intercambios")
+}
+
+// ============================================================
+// MODELOS — Coordinación de entrega por WhatsApp Cloud API (W1)
+//
+// Al pasar un pedido a RECOGIDO se escribe al destinatario para confirmar el
+// lugar y si puede recibir hoy. Hay un solo hilo abierto por teléfono: los
+// paquetes del mismo destinatario se suman a él. Reemplaza al flujo de
+// `ConfirmacionEntregaConversacion` (Baileys), que se conserva como historial.
+// ============================================================
+
+enum EstadoCoordinacionEntrega {
+  /// Plantilla inicial enviada; el destinatario aún no ha respondido.
+  SALUDO_ENVIADO
+  /// Se le pidió la ubicación (no había, o dijo que no era correcta).
+  ESPERANDO_UBICACION
+  /// Se le preguntó si puede recibir hoy.
+  ESPERANDO_DISPONIBILIDAD
+  /// Dijo que hoy no puede; se le preguntó cuándo.
+  ESPERANDO_NUEVA_FECHA
+  /// Se le propuso una fecha y franja y falta que la confirme.
+  CONFIRMANDO_FECHA
+  // ── Finales ──
+  CONFIRMADA
+  REPROGRAMADA
+  /// No respondió a tiempo. La entrega sigue normal, con nota para el rider.
+  SIN_RESPUESTA
+  /// Teléfono inválido o sin WhatsApp.
+  NO_CONTACTABLE
+  /// Pasa a una persona del equipo; el bot deja de responder en el hilo.
+  ESCALADA
+  /// El destinatario pidió no recibir más mensajes.
+  BAJA
+}
+
+enum AutorMensajeCoordinacion {
+  BOT
+  DESTINATARIO
+  AGENTE
+}
+
+enum TipoMensajeCoordinacion {
+  PLANTILLA
+  TEXTO
+  BOTONES
+  SOLICITUD_UBICACION
+  UBICACION
+  OTRO
+}
+
+enum EstadoEnvioCoordinacion {
+  /// `MODO_SALIENTE=dry-run` o destinatario fuera de la lista blanca: no salió.
+  SIMULADO
+  ENVIADO
+  ENTREGADO
+  LEIDO
+  FALLIDO
+}
+
+model CoordinacionEntregaHilo {
+  id                 String                    @id @default(uuid())
+  /// Solo dígitos, con código de país (formato de WhatsApp, sin «+»).
+  telefono           String
+  nombreDestinatario String
+  /// Identificador de la persona en WhatsApp para el negocio (BSUID). Sirve
+  /// para reconocer sus mensajes cuando llegan sin número de teléfono.
+  idUsuarioWa        String?
+  estado             EstadoCoordinacionEntrega @default(SALUDO_ENVIADO)
+  /// Nulo mientras el hilo está abierto (hay algo pendiente con el destinatario).
+  cerradoEn          DateTime?
+
+  /// Hasta cuándo se pueden enviar mensajes libres (24 h desde su último mensaje).
+  ventanaHasta          DateTime?
+  /// Cuándo toca el recordatorio y cuándo se da por «sin respuesta».
+  recordatorioEn        DateTime?
+  recordatorioEnviadoEn DateTime?
+  cierreEn              DateTime?
+
+  /// Ya dijo que puede recibir hoy, pero aún falta la ubicación.
+  disponibilidadConfirmada Boolean        @default(false)
+  /// Veces seguidas que no se entendió la respuesta en el paso actual.
+  repreguntas              Int            @default(0)
+  fechaPropuesta           DateTime?      @db.Date
+  franjaPropuesta          FranjaEntrega?
+  /// Resumen del motivo del cambio, para «Notas del cambio» del pedido.
+  resumenCambio            String?
+  motivoEscalada           String?
+
+  /// Candado para que dos procesos no atiendan el mismo hilo a la vez.
+  bloqueadoHasta DateTime?
+
+  creadoEn      DateTime @default(now())
+  actualizadoEn DateTime @updatedAt
+
+  paquetes CoordinacionEntregaPaquete[]
+  mensajes CoordinacionEntregaMensaje[]
+
+  @@index([telefono, cerradoEn])
+  @@index([idUsuarioWa])
+  @@index([estado, actualizadoEn])
+  @@index([cerradoEn, recordatorioEn])
+  @@index([cerradoEn, cierreEn])
+  @@map("coordinacion_entrega_hilos")
+}
+
+/// Paquete coordinado dentro de un hilo, con su propio estado.
+model CoordinacionEntregaPaquete {
+  id       String                    @id @default(uuid())
+  hiloId   String
+  pedidoId String                    @unique
+  estado   EstadoCoordinacionEntrega
+  creadoEn DateTime                  @default(now())
+
+  hilo   CoordinacionEntregaHilo @relation(fields: [hiloId], references: [id], onDelete: Cascade)
+  pedido Pedido                  @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
+
+  @@index([hiloId])
+  @@map("coordinacion_entrega_paquetes")
+}
+
+model CoordinacionEntregaMensaje {
+  id        String                   @id @default(uuid())
+  hiloId    String
+  direccion DireccionMensajeWhatsapp
+  autor     AutorMensajeCoordinacion
+  tipo      TipoMensajeCoordinacion
+  /// Texto tal como se mostró (plantillas ya rellenadas).
+  texto     String
+  plantilla String?
+  latitud   Float?
+  longitud  Float?
+
+  /// Identificador del mensaje en WhatsApp. Único: un entrante repetido (Meta
+  /// reintenta los webhooks) no se procesa dos veces.
+  waId              String?                  @unique
+  /// Salientes: clave única por paquete o hilo y paso, para no enviar dos veces.
+  claveIdempotencia String?                  @unique
+  estadoEnvio       EstadoEnvioCoordinacion?
+  errorEnvio        String?
+
+  /// Entrantes: cómo se interpretó y cuándo se atendió (nulo = pendiente).
+  intencion   String?
+  procesadoEn DateTime?
+  /// Admin que escribió el mensaje (autor AGENTE).
+  agenteId    String?
+
+  creadoEn DateTime @default(now())
+
+  hilo CoordinacionEntregaHilo @relation(fields: [hiloId], references: [id], onDelete: Cascade)
+
+  @@index([hiloId, creadoEn])
+  @@index([hiloId, direccion, procesadoEn])
+  @@map("coordinacion_entrega_mensajes")
+}
+
+/// Teléfonos que pidieron no recibir mensajes. Mientras `activa`, no se les
+/// escribe. Un admin puede revertirla.
+model BajaWhatsapp {
+  id             String    @id @default(uuid())
+  telefono       String    @unique
+  activa         Boolean   @default(true)
+  registradaEn   DateTime  @default(now())
+  revertidaEn    DateTime?
+  revertidaPorId String?
+
+  @@map("bajas_whatsapp")
 }
 
 // ============================================================

@@ -9,7 +9,9 @@ import '../../nucleo/tema/tokens_rapix.dart';
 import '../../nucleo/util/fechas.dart';
 import '../autenticacion/autenticacion_controlador.dart';
 import '../paquetes/paquetes_controlador.dart';
+import '../perfil/coordinacion_whatsapp/coordinacion_whatsapp_controlador.dart';
 import '../perfil/cuentas_bancarias/cuentas_bancarias_controlador.dart';
+import 'aviso_coordinacion_whatsapp.dart';
 import 'aviso_cuenta_bancaria.dart';
 import 'consejo_aviso_llegada.dart';
 
@@ -93,6 +95,7 @@ class InicioPantalla extends ConsumerWidget {
             ref.invalidate(saldoProvider);
             ref.invalidate(_metricasInicioProvider);
             ref.invalidate(cuentasBancariasProvider);
+            ref.invalidate(consentimientoWhatsappProvider);
             await Future.wait([
               ref.read(saldoProvider.future),
               ref.read(_metricasInicioProvider.future),
@@ -103,6 +106,7 @@ class InicioPantalla extends ConsumerWidget {
             children: [
               const AvisoCuentaBancaria(),
               const ConsejoAvisoLlegada(),
+              const AvisoCoordinacionWhatsapp(),
               const _HeroNuevoPedido(),
               const SizedBox(height: 12),
               const _SaldoStrip(),

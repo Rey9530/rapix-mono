@@ -60,7 +60,12 @@ export class GoogleMapsServicio {
     }
   }
 
-  private extraerCoordenadas(url: string): { lat: number; lng: number } | null {
+  /**
+   * Lee las coordenadas que ya vienen escritas en un enlace largo de Maps,
+   * sin hacer ninguna petición. `null` si el enlace no las trae (p. ej. uno
+   * corto, que hay que expandir con `resolverCoordenadas`).
+   */
+  extraerCoordenadas(url: string): { lat: number; lng: number } | null {
     const decodificada = decodeURIComponent(url);
     for (const patron of PATRONES_COORDENADAS) {
       const match = decodificada.match(patron);

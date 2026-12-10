@@ -108,7 +108,13 @@ Este glosario es la **fuente de verdad** para traducciones del dominio. Cualquie
 | Shipping label | Viñeta |
 | Label scan | Escaneo de viñeta (`escanear-vineta`) |
 | OrderEvent | EventoPedido |
-| OrderEventType | TipoEventoPedido (`AVISO_EN_CAMINO`, `AVISO_LLEGADA`) |
+| OrderEventType | TipoEventoPedido (`AVISO_EN_CAMINO`, `AVISO_LLEGADA`, `ENTREGA_REPROGRAMADA`) |
+| Delivery coordination (WhatsApp thread with the recipient) | Coordinación de entrega (`CoordinacionEntregaHilo`, ruta `coordinacion-entrega`) |
+| Thread / Thread package / Thread message | Hilo / `CoordinacionEntregaPaquete` / `CoordinacionEntregaMensaje` |
+| Rescheduled delivery / Time slot | Entrega reprogramada (`entregaReprogramadaPara`) / Franja (`FranjaEntrega` { MANANA, TARDE }) |
+| Opt-out | Baja (`BajaWhatsapp`) |
+| Escalated (needs a human agent) | Escalada (`ESCALADA`) |
+| Seller consent to contact recipients | Consentimiento de WhatsApp (`contactoWhatsappAutorizadoEn`, ruta `consentimiento-whatsapp`) |
 | Pickup notice (on my way / arrived) | Aviso de recogida (`EN_CAMINO`, `LLEGUE`) |
 | PrepaidPackage | PaqueteRecargado |
 | PricingRule | ReglaTarifa |

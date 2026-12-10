@@ -237,6 +237,161 @@ void main() {
     expect(ruta.sinUbicacion.map((p) => p.id), ['x']);
   });
 
+  group('entregas reprogramadas para otro día', () {
+    Pedido reprogramada(String id, double lat, double lng) =>
+        entrega(id, lat, lng).copyWith(
+          noEntregarHoy: true,
+          entregaReprogramadaPara: '2026-12-11T00:00:00.000Z',
+        );
+
+    test('no entran en la ruta ni se envían al servicio', () async {
+      entregas = [
+        entrega('a', 13.70, -89.18),
+        reprogramada('b', 13.70, -89.15),
+        entrega('c', 13.70, -89.10),
+      ];
+      final contenedor = crear();
+      final ruta = await contenedor.read(proveedor.future);
+
+      // Ubicación del repartidor + las dos paradas de hoy.
+      expect(mapas.ultimosPuntos, hasLength(3));
+      expect(
+        mapas.ultimosPuntos,
+        isNot(contains((latitud: 13.70, longitud: -89.15))),
+      );
+      expect(ruta.paradas.map((p) => p.clave), ['E:c', 'E:a']);
+      expect(ruta.numeroDeParada('b'), isNull);
+      expect(ruta.reprogramados.map((p) => p.id), ['b']);
+    });
+
+    test('sin coordenadas tampoco cuentan como «sin ubicación»', () async {
+      entregas = [
+        entrega('a', 13.70, -89.18),
+        const Pedido(
+          id: 'x',
+          codigoSeguimiento: 'RPX-PRUEBA-x',
+          estado: EstadoPedido.EN_REPARTO,
+          noEntregarHoy: true,
+        ),
+      ];
+      final contenedor = crear();
+      final ruta = await contenedor.read(proveedor.future);
+
+      expect(ruta.sinUbicacion, isEmpty);
+      expect(ruta.reprogramados.map((p) => p.id), ['x']);
+    });
+
+    test('si todas están reprogramadas la ruta queda vacía', () async {
+      entregas = [
+        reprogramada('a', 13.70, -89.18),
+        reprogramada('b', 13.70, -89.15),
+      ];
+      final contenedor = crear();
+      final ruta = await contenedor.read(proveedor.future);
+
+      expect(mapas.llamadas, 0);
+      expect(ruta.paradas, isEmpty);
+      expect(ruta.trazado, isEmpty);
+      expect(ruta.reprogramados, hasLength(2));
+    });
+
+    test('al reprogramarse una parada, sale de la ruta y se recalcula',
+        () async {
+      final contenedor = crear();
+      await contenedor.read(proveedor.future);
+
+      entregas = [
+        entregas[0],
+        entregas[1].copyWith(noEntregarHoy: true),
+        entregas[2],
+      ];
+      contenedor.invalidate(entregasPendientesProveedor);
+      final ruta = await contenedor.read(proveedor.future);
+
+      expect(mapas.llamadas, 2);
+      expect(ruta.paradas.map((p) => p.clave), ['E:c', 'E:a']);
+      expect(ruta.reprogramados.map((p) => p.id), ['b']);
+    });
+
+    test('refrescar con las mismas paradas conserva los reprogramados',
+        () async {
+      entregas = [...entregas, reprogramada('r', 13.71, -89.12)];
+      final contenedor = crear();
+      await contenedor.read(proveedor.future);
+
+      contenedor.invalidate(entregasPendientesProveedor);
+      final ruta = await contenedor.read(proveedor.future);
+
+      expect(mapas.llamadas, 1);
+      expect(ruta.reprogramados.map((p) => p.id), ['r']);
+    });
+
+    test('un recálculo por desvío conserva los reprogramados', () async {
+      entregas = [...entregas, reprogramada('r', 13.71, -89.12)];
+      final contenedor = crear();
+      await contenedor.read(proveedor.future);
+
+      ahora = ahora.add(const Duration(seconds: 61));
+      await contenedor
+          .read(proveedor.notifier)
+          .informarPosicion(13.705, -89.16);
+
+      expect(mapas.llamadas, 2);
+      final ruta = contenedor.read(proveedor).requireValue;
+      expect(ruta.paradas, hasLength(3));
+      expect(ruta.reprogramados.map((p) => p.id), ['r']);
+    });
+
+    test('en la ruta general salen de las entregas y de los pedidos en curso, '
+        'pero las recogidas se mantienen', () async {
+      final contenedor = ProviderContainer(
+        overrides: [
+          mapasRepositorioProveedor.overrideWithValue(mapas),
+          entregasPendientesProveedor.overrideWith(
+            (ref) async => [
+              entrega('a', 13.70, -89.18),
+              reprogramada('b', 13.70, -89.15),
+            ],
+          ),
+          recogidasPendientesProveedor.overrideWith(
+            (ref) async => [
+              // Por recoger: la reprogramación de la entrega no la saca.
+              const Pedido(
+                id: 'rec',
+                codigoSeguimiento: 'RPX-PRUEBA-rec',
+                estado: EstadoPedido.ASIGNADO,
+                vendedorId: 'v1',
+                localId: 'l1',
+                latitudOrigen: 13.69,
+                longitudOrigen: -89.21,
+                noEntregarHoy: true,
+              ),
+            ],
+          ),
+          pedidosEnCursoProveedor.overrideWith(
+            (ref) async => [
+              reprogramada('t', 13.72, -89.14)
+                  .copyWith(estado: EstadoPedido.EN_TRANSITO),
+            ],
+          ),
+          posicionConocidaRiderProveedor
+              .overrideWithValue(() async => posicionConocida),
+          relojRutaProveedor.overrideWithValue(() => ahora),
+        ],
+      );
+      addTearDown(contenedor.dispose);
+
+      final ruta =
+          await contenedor.read(rutaProveedor(ModoRuta.todas).future);
+
+      expect(
+        ruta.paradas.map((p) => p.clave).toSet(),
+        {'E:a', 'R:v1|l1'},
+      );
+      expect(ruta.reprogramados.map((p) => p.id), ['b', 't']);
+    });
+  });
+
   test('recalcularAhora vuelve a calcular aunque nada haya cambiado',
       () async {
     final contenedor = crear();

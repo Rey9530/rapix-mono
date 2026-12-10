@@ -112,6 +112,23 @@ void main() {
       expect(texto, startsWith('15 nov 2026, 7:58'));
     });
 
+    test('fechaLargaNegocio escribe el día de El Salvador con letras', () {
+      expect(
+        fechaLargaNegocio(DateTime.parse('2026-12-09T18:00:00.000Z')),
+        '9 de diciembre de 2026',
+      );
+      // 21:30 del 9 de diciembre en El Salvador = 03:30 UTC del día 10.
+      expect(
+        fechaLargaNegocio(DateTime.parse('2026-12-10T03:30:00.000Z')),
+        '9 de diciembre de 2026',
+      );
+      // 23:59 del 31 de diciembre: todavía no es año nuevo en El Salvador.
+      expect(
+        fechaLargaNegocio(DateTime.parse('2027-01-01T05:59:00.000Z')),
+        '31 de diciembre de 2026',
+      );
+    });
+
     test('fechaProgramada muestra solo el día si no se fijó una hora', () {
       expect(
         fechaProgramada(DateTime.parse('2026-11-16T06:00:00.000Z')),

@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { OnEvent } from '@nestjs/event-emitter';
 import { EventosDominio } from '../../eventos/eventos-dominio.js';
 import { PedidoEstadoCambiadoEvento } from '../../eventos/pedido-estado-cambiado.evento.js';
@@ -21,6 +22,7 @@ export class ConfirmacionEntregaListener {
   constructor(
     private readonly servicio: ConfirmacionEntregaServicio,
     private readonly prisma: PrismaServicio,
+    private readonly config: ConfigService,
   ) {}
 
   @OnEvent(EventosDominio.PedidoEstadoCambiado, { async: true })
@@ -28,6 +30,11 @@ export class ConfirmacionEntregaListener {
     evento: PedidoEstadoCambiadoEvento,
   ): Promise<void> {
     if (evento.hacia !== 'RECOGIDO') return;
+    // Con otro canal elegido (`cloud-api` o `apagado`) este flujo no escribe:
+    // lo hace el módulo coordinacion-entrega, o nadie.
+    const canal =
+      this.config.get<string>('COORDINACION_ENTREGA_CANAL') ?? 'baileys';
+    if (canal !== 'baileys') return;
     try {
       await this.servicio.iniciarConversacion(evento.pedidoId);
     } catch (error) {

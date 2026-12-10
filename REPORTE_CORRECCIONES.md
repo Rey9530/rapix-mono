@@ -21,7 +21,7 @@ Rama: `feat/correcciones-dic-2026` (sin push, un commit por ítem). Todo se prob
 | C5 – Aviso de cuenta bancaria | Mejora | ✅ Completado |
 | R4 – «Voy en camino» / «Ya llegué» | Nueva | ✅ Hecho. Falta solo la prueba con push real (requiere tu autorización) |
 | C6 – Escanear viñeta | Nueva | ✅ Implementado y probado con proveedor simulado. Falta medir costo, tiempo y acierto con la API real (requiere tu clave) |
-| W1 – Coordinación por WhatsApp Cloud API | Nueva | ⏳ Diseño aprobado el 9 dic con lo propuesto en `docs/DISENOS_FASE_4.md`. En implementación |
+| W1 – Coordinación por WhatsApp Cloud API | Nueva | ✅ Implementado y probado en modo simulado (backend, admin y las dos apps). Apagado por defecto. Faltan los prerrequisitos de Meta y la prueba con envíos reales |
 | S1 – Fuga de pedidos ajenos en `GET /pedidos` | Seguridad (hallazgo; corrección aprobada el 9 dic) | ✅ Completado |
 
 ---
@@ -817,6 +817,103 @@ Capturas (fuera de git): `entorno-local/generado/capturas/c6-01-tarjeta-escanear
 
 ---
 
+## W1 – Coordinación de entrega por WhatsApp (Cloud API)
+
+Diseño aprobado el 9 dic 2026 con lo propuesto (`docs/DISENOS_FASE_4.md`): las tres plantillas tal cual, recordatorio a los 30 min y cierre a los 60, los reprogramados salen de la ruta del día, hasta 7 días de lunes a sábado en mañana o tarde, número nuevo, y consentimiento declarado por el vendedor más BAJA en cada mensaje.
+
+**Está implementado y probado solo en modo simulado. No se ha enviado ningún mensaje a Meta ni a ningún destinatario**, y no puede activarse hasta que existan el número, las credenciales y las plantillas aprobadas (ver «Para activarlo»).
+
+**Situación anterior**
+
+El bot de `confirmacion-entrega` escribe por Baileys (WhatsApp Web no oficial), con otro flujo, una conversación por pedido, sin webhook, sin registro de bajas y sin pantalla en el admin. La app del repartidor no conocía la fecha acordada ni la nota del bot.
+
+**Qué se hizo**
+
+*Backend* — módulo nuevo `coordinacion-entrega` (detalle en su `README.md`)
+
+- Al pasar un pedido a `RECOGIDO` se abre una conversación con el destinatario: plantilla con el enlace al mapa («¿Es correcto que este es el lugar de entrega?») o, si el pedido no tiene coordenadas, pidiéndole la ubicación. Después pregunta si puede recibir hoy; si no, acuerda día y franja.
+- **Un hilo por destinatario:** si llegan más paquetes para la misma persona mientras se coordina, se suman al mismo hilo y no se le saluda dos veces.
+- Entiende botones, «sí/no», ubicaciones compartidas y enlaces de Google Maps sin IA. El texto libre («hoy no, mejor el viernes en la tarde») lo clasifica Claude Haiku 5.5; si la IA falla, lo claro se sigue entendiendo y lo demás se repregunta.
+- **Pasa a una persona** cuando: lo pide, no se entiende dos veces seguidas, la ubicación queda fuera de cobertura o en otra zona, da indicaciones distintas por paquete, responde con la conversación ya cerrada o hay un error. Los administradores reciben un aviso.
+- **Tiempos:** recordatorio a los 30 min, cierre a los 60 como «sin respuesta». Si WhatsApp informa que el número no es contactable, se marca así.
+- **El bot nunca cambia el estado del pedido ni lo marca fallido.** Solo deja: confirmado sí/no, una nota para el repartidor, la ubicación corregida y, si se reprograma, el día, la franja, las «Notas del cambio» y una entrada en el historial («Cambio en la fecha de entrega»). No toca pedidos ya entregados, cancelados, fallidos o devueltos.
+- **BAJA:** quien responde BAJA recibe una confirmación y no vuelve a recibir mensajes, tampoco por paquetes futuros. Un administrador puede revertirla.
+- **Consentimiento:** solo se escribe a destinatarios de vendedores que lo declararon en la app.
+- **Webhook** `/api/v1/whatsapp-cloud/webhook`: valida la firma de Meta, descarta repetidos y procesa después de responder. Los envíos llevan clave de idempotencia: un reintento no manda dos veces el mismo mensaje.
+- **Salida protegida por tres barreras:** el interruptor general de envíos (`MODO_SALIENTE`), una lista blanca de teléfonos obligatoria fuera de producción y las credenciales. En este entorno las tres están cerradas.
+- **Convivencia con el bot anterior:** `COORDINACION_ENTREGA_CANAL` = `baileys` (por defecto, todo sigue como hoy), `cloud-api` (W1) o `apagado`. Desplegar este código no cambia nada hasta que se cambie esa variable.
+- Migración `20261210090000_agregar_coordinacion_entrega`: cuatro tablas nuevas, tres columnas en `pedidos`, una en `perfiles_vendedor` y un valor nuevo en el tipo de evento. Solo añade.
+
+*Admin*
+
+- Pantalla nueva **«Coordinación de entregas»**: bandeja con las que requieren atención arriba, filtro por estado con totales, y la conversación completa de cada una. El agente puede escribir (dentro de las 24 h que permite WhatsApp), cerrar como «Recibe hoy», «Reprogramar…» o «No se logró coordinar», y ver y revertir las bajas.
+- Detalle del pedido: aviso rojo **«NO ENTREGAR HOY – reprogramado para el viernes 11 de diciembre por la tarde»** con las notas del cambio, estado de la coordinación, «Ver conversación», «Reprogramar entrega» y «Quitar reprogramación» (a mano, sin escribir al destinatario). El historial muestra «Cambio en la fecha de entrega».
+
+*App del repartidor*
+
+- **Detalle del paquete:** lo primero que se ve es el aviso rojo **«NO ENTREGAR HOY»** con «Reprogramado para viernes 11 de diciembre por la tarde», y debajo las **«Notas del cambio»**. Cuando llega el día acordado, el aviso deja de ser rojo: «Entrega acordada para hoy por la tarde».
+- **«Nota para la entrega»:** la nota que deja la coordinación («Confirmó por WhatsApp que puede recibir hoy», «No se logró confirmar; llama antes de ir»…), destacada cuando no hubo confirmación. La app no la mostraba.
+- **Listas:** los reprogramados pasan a una sección **«Reprogramados (N)»** al final de Entregas y de En curso, con la etiqueta roja «No entregar hoy · vie 11 dic».
+- **Ruta del día:** las entregas reprogramadas no entran en la ruta, ni en el optimizador, ni en el mapa, ni en el recuento de paradas. El mapa avisa: «N reprogramados: no se entregan hoy y no entran en la ruta». Las recogidas no cambian.
+- Al abrir una notificación se recargan el detalle y las listas, para que el aviso «No entregar hoy» muestre el dato nuevo y no una copia en memoria.
+- No se desactiva ningún botón: el aviso informa, no impide entregar.
+
+*App del vendedor*
+
+- **Perfil → «Coordinación por WhatsApp»**: explica qué hace Rapix, y un interruptor que al activarse pide aceptar la declaración «Declaro que mis clientes aceptan que Rapix les escriba por WhatsApp para coordinar la entrega de sus paquetes». Muestra desde cuándo está activo. Se puede desactivar en cualquier momento.
+- Aviso en el inicio invitando a activarlo, que se puede descartar.
+- El historial del pedido muestra «Cambio en la fecha de entrega» con su nota.
+
+**Cómo se probó** (todo en simulado; los destinatarios, teléfonos y pedidos de las pruebas son inventados y se borran al terminar)
+
+| Prueba | Resultado |
+|---|---|
+| Backend: `yarn test` | 267 pruebas en 18 archivos, todas pasan (96 nuevas: máquina de estados, fechas, interpretación y webhook) |
+| De extremo a extremo por HTTP, con webhooks simulados y firmados: `entorno-local/scripts/probar-coordinacion-entrega.py` | **92 comprobaciones, todas pasan.** Verificación y firma del webhook (sin firma o con firma mala → 403; repetido → no se procesa dos veces); permisos (401/403) y consentimiento del vendedor; con ubicación: confirma lugar y «recibe hoy»; sin ubicación: la comparte y pide otro día con texto libre; dos y tres paquetes para la misma persona; no se entiende → repregunta → agente; BAJA y su reversión; recordatorio a los 30 min (una sola vez), cierre a los 60, número no contactable; ubicación fuera de cobertura y en otra zona (el pedido no se mueve); «hablar con una persona»; fecha a más de 7 días; IA caída; el agente responde, resuelve y reprograma; errores esperados (`400`, `404`, `409 VENTANA_CERRADA`, `409 DESTINATARIO_DE_BAJA`) |
+| Bloqueo de envíos | Todos los mensajes quedaron como `SIMULADO` y con línea `[DRY-RUN] … NO enviado`; la guardia de red no registró ningún intento de salida nuevo; el registro del backend no contiene teléfonos ni nombres de la prueba y no tiene líneas de error |
+| Admin en navegador sin interfaz: `entorno-local/scripts/admin-coordinacion.mjs` | **20 comprobaciones, todas pasan:** bandeja con escaladas arriba y filtros; conversación con mensajes del bot, del destinatario y del agente; responder y cerrar como «Recibe hoy»; sin caja de texto con la ventana de 24 h cerrada; bajas; detalle del pedido con «NO ENTREGAR HOY», notas, historial, «Quitar reprogramación» y «Reprogramar entrega» |
+| Admin: `ng build` | Compila sin errores ni avisos |
+| App del vendedor: `flutter test` / `flutter analyze` | 167 pruebas pasan (44 nuevas); las 9 incidencias de análisis que ya había |
+| App del repartidor: `flutter test` / `flutter analyze` | 169 pruebas pasan (70 nuevas); análisis sin incidencias. Los archivos generados del modelo se regeneraron con `build_runner` |
+| Regresión | `probar-cobros.py` y `probar-alcance-listado.py` siguen pasando |
+
+**Lo que NO se probó**
+
+- **Ningún envío real ni webhook real de Meta.** La forma de las peticiones a la Cloud API y de los webhooks sale de la documentación de Meta; no se ha contrastado con el servicio. Es lo primero que hay que probar con el número de prueba.
+- **El clasificador con la IA real.** Se probó contra el proveedor simulado local, que responde con reglas fijas. Falta ver cómo interpreta Claude Haiku 5.5 mensajes reales (se puede hacer junto con la medición de C6, cuando esté la clave).
+- **Las dos apps en emulador.** Sus cambios están cubiertos por pruebas automáticas, no se vieron en pantalla.
+- Las plantillas no están registradas en Meta; puede que pida cambios de redacción.
+
+**Diferencias con el diseño y límites**
+
+- **Tablas propias.** El diseño decía reutilizar las de `confirmacion-entrega`. No cabía «un hilo con varios paquetes» sin romper el bot anterior, que así sigue funcionando sin cambios.
+- Una respuesta que llega con la conversación ya cerrada pasa a un agente (salvo un «gracias» tras confirmar o reprogramar). El bot no reabre solo.
+- El día reprogramado el bot no vuelve a escribir: el paquete vuelve a la ruta con la nota «Entrega acordada para el…».
+- El aviso «No entregar hoy» informa al repartidor, no le impide entregar.
+- Si un administrador reprograma un pedido que todavía no se ha recogido, el detalle de la recogida también muestra «NO ENTREGAR HOY». La recogida se hace igual; el aviso se refiere a la entrega.
+- La app del repartidor no se entera sola del cambio: lo ve al tocar la notificación, al deslizar para refrescar o al reabrir la app, como el resto de los cambios.
+- El bot no acepta fechas a más de 7 días ni domingos; el administrador sí puede poner una fecha más lejana a mano.
+- Si la ventana de 24 h ya cerró cuando toca el recordatorio, se usa la plantilla de recordatorio, que pregunta directamente si puede recibir hoy.
+- Un hilo cuyos paquetes ya se entregaron o cancelaron no se cierra solo antes de tiempo: no recibe recordatorio y se cierra a los 60 min sin tocar los pedidos.
+- El consentimiento es una declaración del vendedor, no una aceptación del destinatario. Es lo aprobado, pero es el punto débil frente a la política de WhatsApp: si hay quejas, Meta puede bajar la calidad del número.
+
+**Para activarlo** (nada de esto está hecho)
+
+1. Número nuevo en una cuenta de WhatsApp Business con método de pago, token permanente y *app secret* (prerrequisitos de `docs/DISENOS_FASE_4.md`).
+2. Registrar las tres plantillas (texto exacto en `backend/src/modulos/coordinacion-entrega/guion.ts`) y esperar la aprobación.
+3. Variables en el servidor: `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, y `ANTHROPIC_API_KEY` para el texto libre.
+4. Webhook de la app de Meta hacia `https://<dominio>/api/v1/whatsapp-cloud/webhook`, suscrito a `messages`.
+5. Prueba con el número de prueba de Meta y tu número personal en `WHATSAPP_LISTA_BLANCA` (necesita tu autorización: es un envío real).
+6. Publicar la app del vendedor para que declaren el consentimiento, y la del repartidor.
+7. Cambiar `COORDINACION_ENTREGA_CANAL` a `cloud-api`.
+
+**Notas de despliegue**
+
+- Migración aditiva. Con `COORDINACION_ENTREGA_CANAL` sin definir, el comportamiento es el de hoy.
+- Las apps anteriores ignoran los campos nuevos.
+
+---
+
 ## S1 – Un repartidor, o una cuenta recién registrada, podía ver pedidos ajenos
 
 *Hallazgo fuera del encargo. Corrección aprobada el 9 de diciembre.*
@@ -876,7 +973,7 @@ El vendedor no estaba afectado (su restricción no usa alternativas). En el admi
 | C4 | Si el mapa de cobertura del admin debe mostrar todos los locales |
 | R4 | La prueba con push real y la alarma en un teléfono queda para después del despliegue (decidido el 9 dic): no se envía ningún push desde este entorno |
 | C6 | El envío de las 21 fotos de `fotos/` a Anthropic quedó autorizado el 9 dic. Falta poner `ANTHROPIC_API_KEY` en `F:\rapix-dic\backend\.env` para medir costo, tiempo y acierto (Sonnet 5.5 frente a Haiku 5.5) |
-| W1 | Diseño aprobado el 9 dic con lo propuesto. Para los envíos reales faltan los prerrequisitos de Meta (número, token, app secret) y tu número personal de pruebas |
+| W1 | Para activarlo faltan los prerrequisitos de Meta (número nuevo, token, *app secret*, plantillas aprobadas) y tu autorización para la prueba real con el número de prueba y tu número personal (ver «Para activarlo» en la sección W1) |
 | S1 | Si se quita el rol `CLIENTE` del registro público, y revisar los registros de acceso de producción (ver sección S1) |
 
 ---
@@ -891,8 +988,8 @@ Vistos mientras se trabajaba en los ítems. No se tocaron por no estar en el enc
 |---|---|---|
 | ~~Un repartidor que llama a `GET /pedidos?zonaId=…` recibe todos los pedidos de esa zona~~ | `pedidos.servicio.ts` | **Corregido** (ver sección S1; resultó más amplio: también por `busqueda` y con cuentas `CLIENTE`) |
 | `POST /pedidos` acepta la foto sin límite de tamaño en la subida; el tope de 10 MB se comprueba después, con el archivo ya en memoria | `pedidos.controlador.ts:153` | Media |
-| El bot de confirmación llama al proveedor de IA sin pasar por el interruptor de envíos. En el entorno local no sale nada porque la clave está vacía y la guardia de red lo bloquea | `confirmacion-entrega/ia-clasificador.servicio.ts` | Media (se resuelve en W1) |
-| El aviso al vendedor «cliente rechazó» (`PEDIDO_CLIENTE_RECHAZO_VENDEDOR`) nunca se envía: ningún paso de la conversación lo dispara. Es código muerto | `confirmacion-entrega.servicio.ts` | Baja (se resuelve en W1) |
+| El bot de confirmación llama al proveedor de IA sin pasar por el interruptor de envíos. En el entorno local no sale nada porque la clave está vacía y la guardia de red lo bloquea | `confirmacion-entrega/ia-clasificador.servicio.ts` | Media. W1 no usa ese clasificador; el riesgo desaparece al cambiar `COORDINACION_ENTREGA_CANAL` a `cloud-api`, no antes |
+| El aviso al vendedor «cliente rechazó» (`PEDIDO_CLIENTE_RECHAZO_VENDEDOR`) nunca se envía: ningún paso de la conversación lo dispara. Es código muerto | `confirmacion-entrega.servicio.ts` | Baja. Sigue en el bot anterior; W1 no lo usa |
 | La app del cliente no tiene los push de iOS terminados de configurar (sin entitlement ni `GoogleService-Info.plist`) | `app_clientes/ios/` | Informativo (afecta a R4 en iOS) |
 | El mapa de cobertura del admin solo considera el local principal | ver sección C4 | Baja |
 | «Entregados hoy», firma y nombre de quien recibió, filtros de fecha de billetera/cierres/reportes, marca «Primario» | ver secciones C3, C7 y A1 | Baja |

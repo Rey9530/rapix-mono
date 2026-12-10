@@ -110,6 +110,15 @@ if (!existsSync(rutaEnv)) {
   ]) {
     if ((env[clave] ?? '') !== '') fallar(`${clave} debe estar vacío en el entorno local.`);
   }
+  // WhatsApp Cloud API (coordinación de entrega): sin token ni número (arriba),
+  // sin lista blanca y sin URL alternativa, ningún mensaje puede salir.
+  if ((env.WHATSAPP_LISTA_BLANCA ?? '') !== '') {
+    fallar('WHATSAPP_LISTA_BLANCA debe estar vacía en el entorno local: con teléfonos en la lista se podría escribir a personas reales.');
+  }
+  if ((env.WHATSAPP_CLOUD_URL_BASE ?? '') !== '') {
+    const h = hostDe(env.WHATSAPP_CLOUD_URL_BASE);
+    if (!h || !HOSTS_LOCALES.has(h)) fallar(`WHATSAPP_CLOUD_URL_BASE solo puede apuntar a localhost (actual: ${env.WHATSAPP_CLOUD_URL_BASE}).`);
+  }
   // Anthropic («Escanear viñeta»): la clave SÍ puede estar. No envía mensajes a
   // nadie: solo lee la foto que sube el vendedor de prueba. Con ANTHROPIC_BASE_URL
   // local se usa el servidor simulado; sin ella, la API real, que además exige
@@ -170,6 +179,9 @@ for (const clave of [
   'ANTHROPIC_BASE_URL',
   'ANTHROPIC_AUTH_TOKEN',
   'WHATSAPP_ACCESS_TOKEN',
+  'WHATSAPP_PHONE_NUMBER_ID',
+  'WHATSAPP_LISTA_BLANCA',
+  'WHATSAPP_CLOUD_URL_BASE',
   'DATABASE_URL',
   'SMTP_HOST',
   'MINIO_ENDPOINT',

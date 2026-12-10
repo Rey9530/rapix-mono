@@ -31,6 +31,7 @@ import { MapasModulo } from './modulos/mapas/mapas.modulo.js';
 import { WhatsappModulo } from './modulos/whatsapp/whatsapp.modulo.js';
 import { ConfirmacionEntregaModulo } from './modulos/confirmacion-entrega/confirmacion-entrega.modulo.js';
 import { ConfiguracionModulo } from './modulos/configuracion/configuracion.modulo.js';
+import { CoordinacionEntregaModulo } from './modulos/coordinacion-entrega/coordinacion-entrega.modulo.js';
 
 @Module({
   imports: [
@@ -70,6 +71,7 @@ import { ConfiguracionModulo } from './modulos/configuracion/configuracion.modul
     ReportesModulo,
     WhatsappModulo,
     ConfirmacionEntregaModulo,
+    CoordinacionEntregaModulo,
     ConfiguracionModulo,
   ],
   providers: [

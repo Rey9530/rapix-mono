@@ -45,6 +45,24 @@ export const PLANTILLAS_ES = {
     titulo: 'El cliente no podrá recibir',
     cuerpo: 'Tu paquete {{1}} no podrá ser recibido. Motivo: {{2}}.',
   },
+  // Coordinación de entrega por WhatsApp. {{1}}: nombre del destinatario (o
+  // el código de seguimiento si no hay nombre).
+  PEDIDO_DESTINATARIO_CONFIRMO_VENDEDOR: {
+    titulo: 'Tu cliente confirmó la entrega',
+    cuerpo: '{{1}} nos confirmó que puede recibir el paquete.',
+  },
+  // {{1}}: código de seguimiento · {{2}}: «jueves 11 de diciembre por la tarde».
+  PEDIDO_ENTREGA_REPROGRAMADA_REPARTIDOR: {
+    titulo: 'No entregar hoy: {{1}}',
+    cuerpo:
+      'El destinatario pidió recibir el paquete {{1}} el {{2}}. No lo entregues hoy.',
+  },
+  // {{1}}: código de seguimiento · {{2}}: motivo.
+  COORDINACION_ESCALADA_ADMIN: {
+    titulo: 'Coordinación de entrega: requiere atención',
+    cuerpo:
+      'El destinatario del paquete {{1}} necesita que una persona le escriba. Motivo: {{2}}.',
+  },
   PEDIDO_EN_TRANSITO_CLIENTE: {
     titulo: 'Pedido {{1}} en tránsito',
     cuerpo: 'Tu pedido {{1}} va camino al punto de intercambio.',

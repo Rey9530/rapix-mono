@@ -419,7 +419,7 @@ Cambia a `ENTREGADO`.
 ```
 
 ### `GET /pedidos/:id/eventos` 🔒
-Cada evento trae `tipo`: `null` en los cambios de estado y `AVISO_EN_CAMINO` / `AVISO_LLEGADA` en los avisos del repartidor al vendedor (ver `POST /repartidores/yo/aviso-recogida`); en un aviso, `estado` es el que tenía el pedido en ese momento. El seguimiento público (`GET /pedidos/seguimiento/:codigo`) **no** incluye los avisos.
+Cada evento trae `tipo`: `null` en los cambios de estado, `AVISO_EN_CAMINO` / `AVISO_LLEGADA` en los avisos del repartidor al vendedor (ver `POST /repartidores/yo/aviso-recogida`) y `ENTREGA_REPROGRAMADA` cuando se cambia el día de entrega (ver «Coordinación de entrega»); en esos casos, `estado` es el que tenía el pedido en ese momento. El seguimiento público (`GET /pedidos/seguimiento/:codigo`) **no** incluye los avisos.
 
 Timeline completo del pedido.
 
@@ -580,6 +580,99 @@ Filtros: `?estado=PENDIENTE_REVISION&desde=...&hasta=...&repartidorId=...`
 
 ---
 
+## 💬 Coordinación de entrega (WhatsApp Cloud API)
+
+Conversación con el destinatario para confirmar el lugar y el día de entrega. Solo actúa si `COORDINACION_ENTREGA_CANAL=cloud-api`. Detalle del módulo: `backend/src/modulos/coordinacion-entrega/README.md`.
+
+### `GET /whatsapp-cloud/webhook` (público)
+Verificación de Meta. Con `hub.mode=subscribe` y `hub.verify_token` igual a `WHATSAPP_WEBHOOK_VERIFY_TOKEN` responde `200` con el texto de `hub.challenge`; si no, `403 WEBHOOK_VERIFICACION_INVALIDA`.
+
+### `POST /whatsapp-cloud/webhook` (público)
+Mensajes entrantes y estados de envío. Exige la cabecera `X-Hub-Signature-256` (`sha256=` + HMAC-SHA256 del cuerpo crudo con `WHATSAPP_APP_SECRET`); sin firma válida, `403 WEBHOOK_FIRMA_INVALIDA`. Responde `200 { "recibido": true }` y procesa después. Un mensaje repetido (mismo id de WhatsApp) no se procesa dos veces.
+
+### `GET /coordinacion-entrega` 🔒 `ADMIN`
+`?estado=ESCALADA&pagina=1&limite=20`. Primero las conversaciones que esperan a un agente (`ESCALADA`), luego las abiertas y al final las cerradas.
+
+```json
+{
+  "datos": [
+    {
+      "id": "uuid",
+      "telefono": "50320000100",
+      "nombreDestinatario": "…",
+      "estado": "ESCALADA",
+      "motivoEscalada": "PIDE_PERSONA",
+      "ventanaHasta": "2026-12-11T15:00:00.000Z",
+      "ventanaAbierta": true,
+      "cerradoEn": null,
+      "creadoEn": "…",
+      "actualizadoEn": "…",
+      "pedidos": [{ "id": "uuid", "codigoSeguimiento": "DEL-2026-00001" }],
+      "ultimoMensaje": { "direccion": "ENTRANTE", "texto": "…", "creadoEn": "…" }
+    }
+  ],
+  "meta": { "total": 1, "pagina": 1, "limite": 20, "totalPaginas": 1 },
+  "totalesPorEstado": { "ESCALADA": 1, "CONFIRMADA": 12 }
+}
+```
+
+Estados: `SALUDO_ENVIADO`, `ESPERANDO_UBICACION`, `ESPERANDO_DISPONIBILIDAD`, `ESPERANDO_NUEVA_FECHA`, `CONFIRMANDO_FECHA` (abiertos); `CONFIRMADA`, `REPROGRAMADA`, `SIN_RESPUESTA`, `NO_CONTACTABLE`, `BAJA` (cerrados); `ESCALADA` (abierto hasta que un agente lo resuelve).
+
+### `GET /coordinacion-entrega/:hiloId` 🔒 `ADMIN`
+La conversación completa: los datos del listado más `destinatarioDeBaja`, `pedidos` (con `estado`, `direccionDestino`, `entregaConfirmada`, `notaRider`, `entregaReprogramadaPara`, `franjaEntrega`, `notasCambioEntrega`, `vendedor.nombreNegocio`) y `mensajes` (`direccion`, `autor`: `BOT` | `DESTINATARIO` | `AGENTE`, `tipo`, `texto`, `estadoEnvio`: `SIMULADO` | `ENVIADO` | `ENTREGADO` | `LEIDO` | `FALLIDO`, `errorEnvio`, `intencion`).
+
+### `GET /coordinacion-entrega/pedidos/:pedidoId` 🔒 `ADMIN`
+La conversación de un pedido, con la misma forma. `404` si el pedido no tiene.
+
+### `POST /coordinacion-entrega/pedidos/:pedidoId/iniciar` 🔒 `ADMIN`
+Inicia a mano la coordinación de un pedido que aún no la tiene. Responde `200 { "resultado": … }` con `INICIADA`, `AGREGADO_A_HILO`, `YA_INICIADA`, `CANAL_APAGADO`, `PEDIDO_NO_EXISTE`, `SIN_CONSENTIMIENTO`, `TELEFONO_INVALIDO` o `DESTINATARIO_DE_BAJA`.
+
+### `POST /coordinacion-entrega/:hiloId/mensajes` 🔒 `ADMIN`
+```json
+{ "texto": "Hola, le escribe una persona de Rapix…" }
+```
+El agente escribe al destinatario (máximo 1000 caracteres). La conversación pasa a `ESCALADA` (motivo `TOMADA_POR_AGENTE`) y el bot deja de responder. `409 VENTANA_CERRADA` si pasaron más de 24 h desde el último mensaje del destinatario; `409 DESTINATARIO_DE_BAJA` si pidió la baja.
+
+### `POST /coordinacion-entrega/:hiloId/resolver` 🔒 `ADMIN`
+```json
+{ "resultado": "REPROGRAMADA", "dia": "2026-12-11", "franja": "TARDE", "notas": "Trabaja hasta tarde" }
+```
+Cierra una conversación abierta. `resultado`: `CONFIRMADA` (recibe hoy), `REPROGRAMADA` (requiere `dia` y `franja`) o `SIN_RESPUESTA`. Aplica a los pedidos el mismo efecto que si lo hubiera acordado el bot. `409 HILO_YA_CERRADO`, `409 HILO_OCUPADO` (se está procesando un mensaje; reintentar), `400 FECHA_NO_VALIDA`.
+
+### `PUT /coordinacion-entrega/pedidos/:pedidoId/reprogramacion` 🔒 `ADMIN`
+```json
+{ "dia": "2026-12-11", "franja": "MANANA", "notas": "Pidió por teléfono" }
+```
+Reprograma a mano la entrega, con o sin conversación. El día debe ser posterior a hoy (hora de El Salvador) y no domingo: `400 FECHA_NO_VALIDA` con `motivo`. `409 PEDIDO_SIN_ENTREGA_PENDIENTE` si el pedido ya está entregado, cancelado, fallido o devuelto. Deja un evento `ENTREGA_REPROGRAMADA` en el historial y avisa al repartidor de entrega si ya está asignado. No se le escribe al destinatario.
+
+### `DELETE /coordinacion-entrega/pedidos/:pedidoId/reprogramacion` 🔒 `ADMIN`
+Quita la reprogramación; el paquete vuelve a la ruta normal. `409 PEDIDO_SIN_REPROGRAMACION`.
+
+### `GET /coordinacion-entrega/bajas` 🔒 `ADMIN`
+Teléfonos que respondieron BAJA: `[{ "id", "telefono", "registradaEn" }]`.
+
+### `DELETE /coordinacion-entrega/bajas/:bajaId` 🔒 `ADMIN`
+Revierte una baja (solo a petición expresa de esa persona). `404 BAJA_NO_ENCONTRADA`.
+
+### `POST /coordinacion-entrega/vencimientos/procesar` 🔒 `ADMIN`
+Envía ahora los recordatorios y cierres que tocan (lo mismo que la tarea programada de cada minuto). Responde `{ "recordatorios": 0, "cerrados": 0, "retomados": 0 }`.
+
+### `GET /vendedores/yo/consentimiento-whatsapp` 🔒 `VENDEDOR`
+```json
+{ "autorizado": true, "autorizadoEn": "2026-12-09T20:00:00.000Z" }
+```
+
+### `PUT /vendedores/yo/consentimiento-whatsapp` 🔒 `VENDEDOR`
+```json
+{ "autorizado": true }
+```
+El vendedor declara que sus clientes aceptan que Rapix les escriba por WhatsApp para coordinar la entrega (`false` retira la declaración). Sin ella no se abre ninguna conversación para sus pedidos.
+
+### Campos nuevos en las respuestas de pedidos
+`GET /pedidos`, `GET /pedidos/:id` y los listados del repartidor (`/repartidores/yo/…`) incluyen `entregaReprogramadaPara` (día), `franjaEntrega` (`MANANA` | `TARDE`), `notasCambioEntrega` y `noEntregarHoy` (`true` si la entrega se pasó a un día posterior a hoy; lo calcula el servidor).
+
+---
+
 ## 🔔 Notificaciones
 
 ### `GET /notificaciones/yo` 🔒
@@ -670,7 +763,7 @@ Actualiza (upsert) la versión mínima. Subirla solo cuando la nueva versión ya
 
 | Rol | Endpoints principales |
 |-----|----------------------|
-| **Público** | `/autenticacion/*`, `/pedidos/seguimiento/:codigo`, `/salud`, `/configuracion/version-app/:aplicacion` (GET) |
+| **Público** | `/autenticacion/*`, `/pedidos/seguimiento/:codigo`, `/salud`, `/configuracion/version-app/:aplicacion` (GET), `/whatsapp-cloud/webhook` (firmado por Meta) |
 | **VENDEDOR** | Crear/consultar pedidos, paquetes recargados, reportes propios |
 | **REPARTIDOR** | Flujo de recolección/entrega, cierre financiero, ubicación |
 | **ADMIN** | Gestión total |

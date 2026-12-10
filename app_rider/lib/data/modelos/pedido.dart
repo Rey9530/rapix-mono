@@ -59,6 +59,29 @@ class Pedido with _$Pedido {
     DateTime? entregadoEn,
     DateTime? creadoEn,
     DateTime? actualizadoEn,
+
+    /// Coordinación de la entrega con el destinatario por WhatsApp.
+    /// `entregaConfirmada`: `true` si confirmó que puede recibir, `false` si
+    /// no se logró confirmar, `null` si aún no se le ha preguntado.
+    bool? entregaConfirmada,
+
+    /// Nota que deja el bot para quien entrega («llama antes de ir», etc.).
+    String? notaRider,
+
+    /// Lo calcula el servidor: el destinatario pidió recibir el paquete un
+    /// día posterior a hoy. Puede faltar en respuestas antiguas.
+    @Default(false) bool noEntregarHoy,
+
+    /// Día acordado para la entrega, tal como llega (ISO). Es un día de
+    /// calendario: se lee con `diaCalendario` (`reprogramacion_entrega.dart`)
+    /// y nunca se convierte a hora local, porque se correría un día.
+    String? entregaReprogramadaPara,
+
+    /// `MANANA` | `TARDE` | `null`.
+    String? franjaEntrega,
+
+    /// Motivo del cambio de fecha, en una frase.
+    String? notasCambioEntrega,
   }) = _Pedido;
 
   factory Pedido.fromJson(Map<String, dynamic> json) => _$PedidoFromJson(json);

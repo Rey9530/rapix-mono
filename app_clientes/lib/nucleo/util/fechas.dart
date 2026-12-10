@@ -53,6 +53,11 @@ String fechaCortaNegocio(DateTime? fecha) {
   return DateFormat('dd/MM/yyyy').format(aHoraNegocio(fecha));
 }
 
+/// El día escrito con todas sus letras: `9 de diciembre de 2026`.
+String fechaLargaNegocio(DateTime fecha) {
+  return DateFormat("d 'de' MMMM 'de' y", 'es').format(aHoraNegocio(fecha));
+}
+
 /// «Hoy 1:16 PM», «Ayer 1:16 PM» o `16/11, 1:16 PM`, para listas compactas.
 String fechaRelativaCorta(DateTime? fecha, {DateTime? ahora}) {
   if (fecha == null) return 'Sin fecha';

@@ -1,0 +1,108 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
+import {
+  IsBoolean,
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  ValidateIf,
+} from 'class-validator';
+import { PaginacionDto } from '../../../comun/dto/paginacion.dto.js';
+
+const ESTADOS = [
+  'SALUDO_ENVIADO',
+  'ESPERANDO_UBICACION',
+  'ESPERANDO_DISPONIBILIDAD',
+  'ESPERANDO_NUEVA_FECHA',
+  'CONFIRMANDO_FECHA',
+  'CONFIRMADA',
+  'REPROGRAMADA',
+  'SIN_RESPUESTA',
+  'NO_CONTACTABLE',
+  'ESCALADA',
+  'BAJA',
+] as const;
+
+const FRANJAS = ['MANANA', 'TARDE'] as const;
+const DIA = /^\d{4}-\d{2}-\d{2}$/;
+
+const recortar = ({ value }: { value: unknown }): unknown =>
+  typeof value === 'string' ? value.trim() : value;
+
+export class FiltrosCoordinacionDto extends PaginacionDto {
+  @ApiPropertyOptional({ enum: ESTADOS })
+  @IsOptional()
+  @IsIn(ESTADOS)
+  estado?: (typeof ESTADOS)[number];
+}
+
+export class ResponderCoordinacionDto {
+  @ApiProperty({ description: 'Texto que el agente envía al destinatario.' })
+  @Transform(recortar)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1000)
+  texto!: string;
+}
+
+export class ReprogramarEntregaDto {
+  @ApiProperty({ example: '2026-12-11', description: 'Día de entrega.' })
+  @Matches(DIA, { message: 'dia debe tener el formato AAAA-MM-DD' })
+  dia!: string;
+
+  @ApiProperty({ enum: FRANJAS })
+  @IsIn(FRANJAS)
+  franja!: (typeof FRANJAS)[number];
+
+  @ApiPropertyOptional({ description: 'Motivo, para «Notas del cambio».' })
+  @IsOptional()
+  @Transform(recortar)
+  @IsString()
+  @MaxLength(200)
+  notas?: string;
+}
+
+const RESULTADOS = ['CONFIRMADA', 'REPROGRAMADA', 'SIN_RESPUESTA'] as const;
+
+export class ResolverCoordinacionDto {
+  @ApiProperty({
+    enum: RESULTADOS,
+    description:
+      'CONFIRMADA: recibe hoy. REPROGRAMADA: recibe otro día (requiere dia y franja). SIN_RESPUESTA: no se logró coordinar.',
+  })
+  @IsIn(RESULTADOS)
+  resultado!: (typeof RESULTADOS)[number];
+
+  @ApiPropertyOptional({ example: '2026-12-11' })
+  @ValidateIf(
+    (dto: ResolverCoordinacionDto) => dto.resultado === 'REPROGRAMADA',
+  )
+  @Matches(DIA, { message: 'dia debe tener el formato AAAA-MM-DD' })
+  dia?: string;
+
+  @ApiPropertyOptional({ enum: FRANJAS })
+  @ValidateIf(
+    (dto: ResolverCoordinacionDto) => dto.resultado === 'REPROGRAMADA',
+  )
+  @IsIn(FRANJAS)
+  franja?: (typeof FRANJAS)[number];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(recortar)
+  @IsString()
+  @MaxLength(200)
+  notas?: string;
+}
+
+export class ConsentimientoWhatsappDto {
+  @ApiProperty({
+    description:
+      '`true`: el vendedor declara que sus clientes aceptan que Rapix les escriba por WhatsApp para coordinar la entrega. `false`: retira la declaración.',
+  })
+  @IsBoolean()
+  autorizado!: boolean;
+}

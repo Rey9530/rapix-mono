@@ -58,6 +58,29 @@ mixin _$Pedido {
   DateTime? get creadoEn => throw _privateConstructorUsedError;
   DateTime? get actualizadoEn => throw _privateConstructorUsedError;
 
+  /// Coordinación de la entrega con el destinatario por WhatsApp.
+  /// `entregaConfirmada`: `true` si confirmó que puede recibir, `false` si
+  /// no se logró confirmar, `null` si aún no se le ha preguntado.
+  bool? get entregaConfirmada => throw _privateConstructorUsedError;
+
+  /// Nota que deja el bot para quien entrega («llama antes de ir», etc.).
+  String? get notaRider => throw _privateConstructorUsedError;
+
+  /// Lo calcula el servidor: el destinatario pidió recibir el paquete un
+  /// día posterior a hoy. Puede faltar en respuestas antiguas.
+  bool get noEntregarHoy => throw _privateConstructorUsedError;
+
+  /// Día acordado para la entrega, tal como llega (ISO). Es un día de
+  /// calendario: se lee con `diaCalendario` (`reprogramacion_entrega.dart`)
+  /// y nunca se convierte a hora local, porque se correría un día.
+  String? get entregaReprogramadaPara => throw _privateConstructorUsedError;
+
+  /// `MANANA` | `TARDE` | `null`.
+  String? get franjaEntrega => throw _privateConstructorUsedError;
+
+  /// Motivo del cambio de fecha, en una frase.
+  String? get notasCambioEntrega => throw _privateConstructorUsedError;
+
   /// Serializes this Pedido to a JSON map.
   Map<String, dynamic> toJson() => throw _privateConstructorUsedError;
 
@@ -106,6 +129,12 @@ abstract class $PedidoCopyWith<$Res> {
     DateTime? entregadoEn,
     DateTime? creadoEn,
     DateTime? actualizadoEn,
+    bool? entregaConfirmada,
+    String? notaRider,
+    bool noEntregarHoy,
+    String? entregaReprogramadaPara,
+    String? franjaEntrega,
+    String? notasCambioEntrega,
   });
 }
 
@@ -157,6 +186,12 @@ class _$PedidoCopyWithImpl<$Res, $Val extends Pedido>
     Object? entregadoEn = freezed,
     Object? creadoEn = freezed,
     Object? actualizadoEn = freezed,
+    Object? entregaConfirmada = freezed,
+    Object? notaRider = freezed,
+    Object? noEntregarHoy = null,
+    Object? entregaReprogramadaPara = freezed,
+    Object? franjaEntrega = freezed,
+    Object? notasCambioEntrega = freezed,
   }) {
     return _then(
       _value.copyWith(
@@ -292,6 +327,30 @@ class _$PedidoCopyWithImpl<$Res, $Val extends Pedido>
                 ? _value.actualizadoEn
                 : actualizadoEn // ignore: cast_nullable_to_non_nullable
                       as DateTime?,
+            entregaConfirmada: freezed == entregaConfirmada
+                ? _value.entregaConfirmada
+                : entregaConfirmada // ignore: cast_nullable_to_non_nullable
+                      as bool?,
+            notaRider: freezed == notaRider
+                ? _value.notaRider
+                : notaRider // ignore: cast_nullable_to_non_nullable
+                      as String?,
+            noEntregarHoy: null == noEntregarHoy
+                ? _value.noEntregarHoy
+                : noEntregarHoy // ignore: cast_nullable_to_non_nullable
+                      as bool,
+            entregaReprogramadaPara: freezed == entregaReprogramadaPara
+                ? _value.entregaReprogramadaPara
+                : entregaReprogramadaPara // ignore: cast_nullable_to_non_nullable
+                      as String?,
+            franjaEntrega: freezed == franjaEntrega
+                ? _value.franjaEntrega
+                : franjaEntrega // ignore: cast_nullable_to_non_nullable
+                      as String?,
+            notasCambioEntrega: freezed == notasCambioEntrega
+                ? _value.notasCambioEntrega
+                : notasCambioEntrega // ignore: cast_nullable_to_non_nullable
+                      as String?,
           )
           as $Val,
     );
@@ -340,6 +399,12 @@ abstract class _$$PedidoImplCopyWith<$Res> implements $PedidoCopyWith<$Res> {
     DateTime? entregadoEn,
     DateTime? creadoEn,
     DateTime? actualizadoEn,
+    bool? entregaConfirmada,
+    String? notaRider,
+    bool noEntregarHoy,
+    String? entregaReprogramadaPara,
+    String? franjaEntrega,
+    String? notasCambioEntrega,
   });
 }
 
@@ -390,6 +455,12 @@ class __$$PedidoImplCopyWithImpl<$Res>
     Object? entregadoEn = freezed,
     Object? creadoEn = freezed,
     Object? actualizadoEn = freezed,
+    Object? entregaConfirmada = freezed,
+    Object? notaRider = freezed,
+    Object? noEntregarHoy = null,
+    Object? entregaReprogramadaPara = freezed,
+    Object? franjaEntrega = freezed,
+    Object? notasCambioEntrega = freezed,
   }) {
     return _then(
       _$PedidoImpl(
@@ -525,6 +596,30 @@ class __$$PedidoImplCopyWithImpl<$Res>
             ? _value.actualizadoEn
             : actualizadoEn // ignore: cast_nullable_to_non_nullable
                   as DateTime?,
+        entregaConfirmada: freezed == entregaConfirmada
+            ? _value.entregaConfirmada
+            : entregaConfirmada // ignore: cast_nullable_to_non_nullable
+                  as bool?,
+        notaRider: freezed == notaRider
+            ? _value.notaRider
+            : notaRider // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        noEntregarHoy: null == noEntregarHoy
+            ? _value.noEntregarHoy
+            : noEntregarHoy // ignore: cast_nullable_to_non_nullable
+                  as bool,
+        entregaReprogramadaPara: freezed == entregaReprogramadaPara
+            ? _value.entregaReprogramadaPara
+            : entregaReprogramadaPara // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        franjaEntrega: freezed == franjaEntrega
+            ? _value.franjaEntrega
+            : franjaEntrega // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        notasCambioEntrega: freezed == notasCambioEntrega
+            ? _value.notasCambioEntrega
+            : notasCambioEntrega // ignore: cast_nullable_to_non_nullable
+                  as String?,
       ),
     );
   }
@@ -567,6 +662,12 @@ class _$PedidoImpl implements _Pedido {
     this.entregadoEn,
     this.creadoEn,
     this.actualizadoEn,
+    this.entregaConfirmada,
+    this.notaRider,
+    this.noEntregarHoy = false,
+    this.entregaReprogramadaPara,
+    this.franjaEntrega,
+    this.notasCambioEntrega,
   });
 
   factory _$PedidoImpl.fromJson(Map<String, dynamic> json) =>
@@ -642,9 +743,39 @@ class _$PedidoImpl implements _Pedido {
   @override
   final DateTime? actualizadoEn;
 
+  /// Coordinación de la entrega con el destinatario por WhatsApp.
+  /// `entregaConfirmada`: `true` si confirmó que puede recibir, `false` si
+  /// no se logró confirmar, `null` si aún no se le ha preguntado.
+  @override
+  final bool? entregaConfirmada;
+
+  /// Nota que deja el bot para quien entrega («llama antes de ir», etc.).
+  @override
+  final String? notaRider;
+
+  /// Lo calcula el servidor: el destinatario pidió recibir el paquete un
+  /// día posterior a hoy. Puede faltar en respuestas antiguas.
+  @override
+  @JsonKey()
+  final bool noEntregarHoy;
+
+  /// Día acordado para la entrega, tal como llega (ISO). Es un día de
+  /// calendario: se lee con `diaCalendario` (`reprogramacion_entrega.dart`)
+  /// y nunca se convierte a hora local, porque se correría un día.
+  @override
+  final String? entregaReprogramadaPara;
+
+  /// `MANANA` | `TARDE` | `null`.
+  @override
+  final String? franjaEntrega;
+
+  /// Motivo del cambio de fecha, en una frase.
+  @override
+  final String? notasCambioEntrega;
+
   @override
   String toString() {
-    return 'Pedido(id: $id, codigoSeguimiento: $codigoSeguimiento, estado: $estado, vendedorId: $vendedorId, nombreVendedor: $nombreVendedor, localId: $localId, nombreLocal: $nombreLocal, nombreCliente: $nombreCliente, telefonoCliente: $telefonoCliente, emailCliente: $emailCliente, direccionOrigen: $direccionOrigen, latitudOrigen: $latitudOrigen, longitudOrigen: $longitudOrigen, notasOrigen: $notasOrigen, direccionDestino: $direccionDestino, latitudDestino: $latitudDestino, longitudDestino: $longitudDestino, notasDestino: $notasDestino, descripcionPaquete: $descripcionPaquete, pesoPaqueteKg: $pesoPaqueteKg, valorDeclarado: $valorDeclarado, urlFotoPaquete: $urlFotoPaquete, metodoPago: $metodoPago, modoFacturacion: $modoFacturacion, costoEnvio: $costoEnvio, montoContraEntrega: $montoContraEntrega, totalACobrarRecogida: $totalACobrarRecogida, totalACobrarEntrega: $totalACobrarEntrega, recogidoEn: $recogidoEn, enIntercambioEn: $enIntercambioEn, entregadoEn: $entregadoEn, creadoEn: $creadoEn, actualizadoEn: $actualizadoEn)';
+    return 'Pedido(id: $id, codigoSeguimiento: $codigoSeguimiento, estado: $estado, vendedorId: $vendedorId, nombreVendedor: $nombreVendedor, localId: $localId, nombreLocal: $nombreLocal, nombreCliente: $nombreCliente, telefonoCliente: $telefonoCliente, emailCliente: $emailCliente, direccionOrigen: $direccionOrigen, latitudOrigen: $latitudOrigen, longitudOrigen: $longitudOrigen, notasOrigen: $notasOrigen, direccionDestino: $direccionDestino, latitudDestino: $latitudDestino, longitudDestino: $longitudDestino, notasDestino: $notasDestino, descripcionPaquete: $descripcionPaquete, pesoPaqueteKg: $pesoPaqueteKg, valorDeclarado: $valorDeclarado, urlFotoPaquete: $urlFotoPaquete, metodoPago: $metodoPago, modoFacturacion: $modoFacturacion, costoEnvio: $costoEnvio, montoContraEntrega: $montoContraEntrega, totalACobrarRecogida: $totalACobrarRecogida, totalACobrarEntrega: $totalACobrarEntrega, recogidoEn: $recogidoEn, enIntercambioEn: $enIntercambioEn, entregadoEn: $entregadoEn, creadoEn: $creadoEn, actualizadoEn: $actualizadoEn, entregaConfirmada: $entregaConfirmada, notaRider: $notaRider, noEntregarHoy: $noEntregarHoy, entregaReprogramadaPara: $entregaReprogramadaPara, franjaEntrega: $franjaEntrega, notasCambioEntrega: $notasCambioEntrega)';
   }
 
   @override
@@ -714,7 +845,22 @@ class _$PedidoImpl implements _Pedido {
             (identical(other.creadoEn, creadoEn) ||
                 other.creadoEn == creadoEn) &&
             (identical(other.actualizadoEn, actualizadoEn) ||
-                other.actualizadoEn == actualizadoEn));
+                other.actualizadoEn == actualizadoEn) &&
+            (identical(other.entregaConfirmada, entregaConfirmada) ||
+                other.entregaConfirmada == entregaConfirmada) &&
+            (identical(other.notaRider, notaRider) ||
+                other.notaRider == notaRider) &&
+            (identical(other.noEntregarHoy, noEntregarHoy) ||
+                other.noEntregarHoy == noEntregarHoy) &&
+            (identical(
+                  other.entregaReprogramadaPara,
+                  entregaReprogramadaPara,
+                ) ||
+                other.entregaReprogramadaPara == entregaReprogramadaPara) &&
+            (identical(other.franjaEntrega, franjaEntrega) ||
+                other.franjaEntrega == franjaEntrega) &&
+            (identical(other.notasCambioEntrega, notasCambioEntrega) ||
+                other.notasCambioEntrega == notasCambioEntrega));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -754,6 +900,12 @@ class _$PedidoImpl implements _Pedido {
     entregadoEn,
     creadoEn,
     actualizadoEn,
+    entregaConfirmada,
+    notaRider,
+    noEntregarHoy,
+    entregaReprogramadaPara,
+    franjaEntrega,
+    notasCambioEntrega,
   ]);
 
   /// Create a copy of Pedido
@@ -805,6 +957,12 @@ abstract class _Pedido implements Pedido {
     final DateTime? entregadoEn,
     final DateTime? creadoEn,
     final DateTime? actualizadoEn,
+    final bool? entregaConfirmada,
+    final String? notaRider,
+    final bool noEntregarHoy,
+    final String? entregaReprogramadaPara,
+    final String? franjaEntrega,
+    final String? notasCambioEntrega,
   }) = _$PedidoImpl;
 
   factory _Pedido.fromJson(Map<String, dynamic> json) = _$PedidoImpl.fromJson;
@@ -878,6 +1036,35 @@ abstract class _Pedido implements Pedido {
   DateTime? get creadoEn;
   @override
   DateTime? get actualizadoEn;
+
+  /// Coordinación de la entrega con el destinatario por WhatsApp.
+  /// `entregaConfirmada`: `true` si confirmó que puede recibir, `false` si
+  /// no se logró confirmar, `null` si aún no se le ha preguntado.
+  @override
+  bool? get entregaConfirmada;
+
+  /// Nota que deja el bot para quien entrega («llama antes de ir», etc.).
+  @override
+  String? get notaRider;
+
+  /// Lo calcula el servidor: el destinatario pidió recibir el paquete un
+  /// día posterior a hoy. Puede faltar en respuestas antiguas.
+  @override
+  bool get noEntregarHoy;
+
+  /// Día acordado para la entrega, tal como llega (ISO). Es un día de
+  /// calendario: se lee con `diaCalendario` (`reprogramacion_entrega.dart`)
+  /// y nunca se convierte a hora local, porque se correría un día.
+  @override
+  String? get entregaReprogramadaPara;
+
+  /// `MANANA` | `TARDE` | `null`.
+  @override
+  String? get franjaEntrega;
+
+  /// Motivo del cambio de fecha, en una frase.
+  @override
+  String? get notasCambioEntrega;
 
   /// Create a copy of Pedido
   /// with the given fields replaced by the non-null parameter values.

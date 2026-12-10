@@ -35,6 +35,13 @@ export const menuItems: IMenu[] = [
     level: 1,
   },
   {
+    title: "Coordinación de entregas",
+    icon: "chat",
+    type: "link",
+    path: "/coordinacion-entregas",
+    level: 1,
+  },
+  {
     title: "WhatsApp",
     icon: "chat",
     type: "link",

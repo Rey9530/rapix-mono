@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../data/modelos/cobro_pedido.dart';
 import '../data/modelos/pedido.dart';
+import '../features/entregas/reprogramacion_entrega.dart';
+import 'aviso_reprogramacion.dart';
 import 'utiles_estado_pedido.dart';
 
 class TarjetaPedido extends StatelessWidget {
@@ -64,6 +66,13 @@ class TarjetaPedido extends StatelessWidget {
                 fontWeight: FontWeight.w600,
               ),
             ),
+            // Reprogramado por el destinatario: no se entrega hoy. En la
+            // recogida no se muestra: el paquete se recoge igual.
+            if (estaReprogramado(pedido) &&
+                pedido.estado != EstadoPedido.ASIGNADO) ...[
+              const SizedBox(height: 6),
+              EtiquetaNoEntregarHoy(pedido: pedido),
+            ],
           ],
         ),
         trailing: cobro != null

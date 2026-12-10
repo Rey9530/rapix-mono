@@ -396,6 +396,36 @@ export class RegistrarTokenDispositivoDto {
 }
 ```
 
+### Coordinación de entrega (WhatsApp Cloud API)
+```typescript
+export class FiltrosCoordinacionDto extends PaginacionDto {
+  @IsOptional() @IsIn(ESTADOS) estado?: EstadoCoordinacionEntrega;
+}
+
+export class ResponderCoordinacionDto {
+  @IsString() @IsNotEmpty() @MaxLength(1000) texto: string;
+}
+
+export class ReprogramarEntregaDto {
+  @Matches(/^\d{4}-\d{2}-\d{2}$/) dia: string;       // día de El Salvador
+  @IsIn(['MANANA', 'TARDE']) franja: FranjaEntrega;
+  @IsOptional() @IsString() @MaxLength(200) notas?: string;
+}
+
+export class ResolverCoordinacionDto {
+  @IsIn(['CONFIRMADA', 'REPROGRAMADA', 'SIN_RESPUESTA']) resultado: string;
+  dia?: string;            // obligatorios si resultado = REPROGRAMADA
+  franja?: FranjaEntrega;
+  @IsOptional() @IsString() @MaxLength(200) notas?: string;
+}
+
+export class ConsentimientoWhatsappDto {
+  @IsBoolean() autorizado: boolean;
+}
+```
+
+`RespuestaPedidoDto` gana `entregaConfirmada`, `notaRider`, `entregaReprogramadaPara`, `franjaEntrega`, `notasCambioEntrega` y `noEntregarHoy` (calculado).
+
 ---
 
 ## 8. Mapbox / Rutas

@@ -1,6 +1,6 @@
 # Diseños de la Fase 4 (R4, C6, W1)
 
-Propuestas para aprobar **antes de implementar**. Cada una indica opciones, recomendación, costo, riesgos y lo que necesito de ti. Nada de esto está implementado.
+Propuestas para aprobar **antes de implementar**. Cada una indica opciones, recomendación, costo, riesgos y lo que necesito de ti. El estado de cada una está al inicio de su sección.
 
 País: El Salvador (+503, UTC-6), como en el resto del proyecto.
 
@@ -117,6 +117,10 @@ Lo único que suena en iOS con el teléfono en silencio son las *critical alerts
 
 ## W1 – Coordinación de entrega por WhatsApp (Cloud API)
 
+> **Estado:** aprobado el 9 dic 2026 con lo propuesto e implementado en modo simulado (backend, admin y las dos apps). No se ha enviado ningún mensaje a Meta ni a destinatarios: faltan los prerrequisitos de abajo. Resultado, pruebas, límites y pasos para activarlo en `REPORTE_CORRECCIONES.md`, sección W1, y en `backend/src/modulos/coordinacion-entrega/README.md`.
+>
+> **Diferencia con lo escrito aquí:** no se reutilizaron las tablas de `confirmacion-entrega`; W1 tiene las suyas (`coordinacion_entrega_*`), porque el modelo «un hilo por destinatario con varios paquetes» no cabía en las anteriores sin romper el bot de Baileys, que sigue disponible por configuración (`COORDINACION_ENTREGA_CANAL`).
+
 ### Qué hay hoy
 
 - El módulo `confirmacion-entrega` ya escribe al destinatario cuando el pedido pasa a `RECOGIDO`, guarda la conversación y tiene un cron de tiempos de espera. Pero envía por **Baileys** (WhatsApp Web no oficial), interpreta con OpenAI y su flujo es otro: pregunta si puede recibir «en los próximos minutos», **nunca cambia la fecha de entrega**, no avisa al rider y en varios casos **marca el pedido como fallido por su cuenta**.
@@ -136,7 +140,7 @@ Se reutilizan las tablas de conversación, el disparador, el cron, la resolució
 | 5 | **Nombre visible** aprobado | Se revisa al registrar el número |
 | 6 | **Usuario del sistema** con token permanente | Permisos `whatsapp_business_messaging`, `whatsapp_business_management` y `business_management` |
 | 7 | **App secret** de la app | Para validar la firma de los webhooks |
-| 8 | **URL pública HTTPS** con certificado válido | Producción: `https://<tu-dominio>/api/v1/whatsapp/webhook`. Para pruebas locales, un túnel temporal que exponga solo esa ruta |
+| 8 | **URL pública HTTPS** con certificado válido | Producción: `https://<tu-dominio>/api/v1/whatsapp-cloud/webhook`. Para pruebas locales, un túnel temporal que exponga solo esa ruta |
 | 9 | **Consentimiento del destinatario** | La política de WhatsApp exige que la persona haya aceptado recibir mensajes del negocio, sin excepción para avisos de entrega. Hay que decidir cómo se obtiene (ver riesgos) |
 | 10 | Para pruebas: el **número de prueba de Meta** y tu número personal registrado como destinatario | El número de prueba solo escribe a una lista corta de destinatarios verificados |
 

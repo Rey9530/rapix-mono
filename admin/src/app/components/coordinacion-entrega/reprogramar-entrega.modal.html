@@ -1,0 +1,47 @@
+<div class="modal-header">
+  <h5 class="modal-title">Reprogramar entrega {{ codigoSeguimiento }}</h5>
+  <button type="button" class="btn-close" (click)="modal.dismiss()"></button>
+</div>
+
+<div class="modal-body">
+  <p class="small text-muted">
+    El paquete saldrá de la ruta de hoy del repartidor y verá el aviso «No
+    entregar hoy». No se le escribe al destinatario.
+  </p>
+  <div class="mb-3">
+    <label class="form-label">Día de entrega</label>
+    <input type="date" class="form-control" [(ngModel)]="dia" />
+    <div class="form-text">Posterior a hoy; los domingos no se entrega.</div>
+  </div>
+  <div class="mb-3">
+    <label class="form-label">Franja</label>
+    <select class="form-select" [(ngModel)]="franja">
+      <option value="MANANA">Mañana</option>
+      <option value="TARDE">Tarde</option>
+    </select>
+  </div>
+  <div>
+    <label class="form-label">Notas del cambio</label>
+    <input
+      type="text"
+      class="form-control"
+      maxlength="200"
+      placeholder="Motivo (opcional)"
+      [(ngModel)]="notas"
+    />
+  </div>
+</div>
+
+<div class="modal-footer">
+  <button type="button" class="btn btn-secondary" (click)="modal.dismiss()">
+    Cancelar
+  </button>
+  <button
+    type="button"
+    class="btn btn-primary"
+    [disabled]="enviando() || !dia"
+    (click)="guardar()"
+  >
+    {{ enviando() ? "Guardando…" : "Reprogramar" }}
+  </button>
+</div>

@@ -56,16 +56,29 @@ export interface Pedido {
   canceladoEn?: string | null;
   motivoCancelado?: string | null;
   motivoFallo?: string | null;
+  // Coordinación de entrega con el destinatario.
+  entregaConfirmada?: boolean | null;
+  notaRider?: string | null;
+  /** Día de calendario (`AAAA-MM-DD…`) al que se pasó la entrega. */
+  entregaReprogramadaPara?: string | null;
+  franjaEntrega?: "MANANA" | "TARDE" | null;
+  notasCambioEntrega?: string | null;
+  /** Lo calcula el servidor: reprogramado para un día posterior a hoy. */
+  noEntregarHoy?: boolean;
   creadoEn: string;
   actualizadoEn: string;
 }
 
 /** Entradas del historial que no son un cambio de estado. */
-export type TipoEventoPedido = "AVISO_EN_CAMINO" | "AVISO_LLEGADA";
+export type TipoEventoPedido =
+  | "AVISO_EN_CAMINO"
+  | "AVISO_LLEGADA"
+  | "ENTREGA_REPROGRAMADA";
 
 export const ETIQUETA_TIPO_EVENTO: Record<TipoEventoPedido, string> = {
   AVISO_EN_CAMINO: "Aviso: el repartidor va en camino al local",
   AVISO_LLEGADA: "Aviso: el repartidor llegó al local",
+  ENTREGA_REPROGRAMADA: "Cambio en la fecha de entrega",
 };
 
 export interface EventoPedido {

@@ -50,6 +50,12 @@ _$PedidoImpl _$$PedidoImplFromJson(Map<String, dynamic> json) => _$PedidoImpl(
   actualizadoEn: json['actualizadoEn'] == null
       ? null
       : DateTime.parse(json['actualizadoEn'] as String),
+  entregaConfirmada: json['entregaConfirmada'] as bool?,
+  notaRider: json['notaRider'] as String?,
+  noEntregarHoy: json['noEntregarHoy'] as bool? ?? false,
+  entregaReprogramadaPara: json['entregaReprogramadaPara'] as String?,
+  franjaEntrega: json['franjaEntrega'] as String?,
+  notasCambioEntrega: json['notasCambioEntrega'] as String?,
 );
 
 Map<String, dynamic> _$$PedidoImplToJson(_$PedidoImpl instance) =>
@@ -87,6 +93,12 @@ Map<String, dynamic> _$$PedidoImplToJson(_$PedidoImpl instance) =>
       'entregadoEn': instance.entregadoEn?.toIso8601String(),
       'creadoEn': instance.creadoEn?.toIso8601String(),
       'actualizadoEn': instance.actualizadoEn?.toIso8601String(),
+      'entregaConfirmada': instance.entregaConfirmada,
+      'notaRider': instance.notaRider,
+      'noEntregarHoy': instance.noEntregarHoy,
+      'entregaReprogramadaPara': instance.entregaReprogramadaPara,
+      'franjaEntrega': instance.franjaEntrega,
+      'notasCambioEntrega': instance.notasCambioEntrega,
     };
 
 const _$EstadoPedidoEnumMap = {

@@ -30,6 +30,7 @@ import { GeoServicio } from '../zonas/geo.servicio.js';
 import { AsignacionServicio } from './asignacion.servicio.js';
 import { CodigoSeguimientoServicio } from './codigo-seguimiento.servicio.js';
 import { GoogleMapsServicio } from './google-maps.servicio.js';
+import { noEntregarHoy } from '../coordinacion-entrega/fechas-entrega.js';
 import {
   conTotalesDeCobro,
   totalACobrarEntrega,
@@ -414,7 +415,10 @@ export class PedidosServicio {
     if (!pedido)
       throw new NotFoundException({ codigo: 'PEDIDO_NO_ENCONTRADO' });
     await this.garantizarVisibilidad(usuario, pedido);
-    return conTotalesDeCobro(pedido);
+    return {
+      ...conTotalesDeCobro(pedido),
+      noEntregarHoy: noEntregarHoy(pedido.entregaReprogramadaPara),
+    };
   }
 
   async listarEventos(usuario: Usuario, id: string) {

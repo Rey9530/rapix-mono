@@ -86,6 +86,77 @@ void main() {
     });
   });
 
+  group('evento ENTREGA_REPROGRAMADA', () {
+    EventoPedido reprogramacion(String notas, {String estado = 'RECOGIDO'}) {
+      return EventoPedido.desdeJson({
+        'id': 'evento-reprogramacion',
+        'tipo': 'ENTREGA_REPROGRAMADA',
+        'estado': estado,
+        'creadoEn': '2026-12-09T20:30:00.000Z',
+        'notas': notas,
+      });
+    }
+
+    test('su título habla de la fecha y no repite el estado del pedido', () {
+      final evento = reprogramacion(
+        'Entrega reprogramada para el jueves 11 de diciembre por la tarde. '
+        'Hoy trabaja hasta tarde.',
+      );
+      expect(evento.titulo, 'Cambio en la fecha de entrega');
+      expect(evento.titulo, isNot(contains('RECOGIDO')));
+      // El estado del pedido en ese momento se conserva, pero no cambió.
+      expect(evento.estadoNuevo, 'RECOGIDO');
+      expect(
+        reprogramacion('Se quitó la reprogramación.', estado: 'EN_TRANSITO')
+            .titulo,
+        'Cambio en la fecha de entrega',
+      );
+    });
+
+    test('no es un aviso del repartidor y muestra la nota completa', () {
+      const nota =
+          'Entrega reprogramada para el jueves 11 de diciembre por la tarde. '
+          'Hoy trabaja hasta tarde.';
+      final evento = reprogramacion(nota);
+      expect(evento.esAvisoDelRepartidor, isFalse);
+      expect(evento.notasVisibles, nota);
+      expect(
+        reprogramacion('Se quitó la reprogramación de la entrega.')
+            .notasVisibles,
+        'Se quitó la reprogramación de la entrega.',
+      );
+    });
+
+    test('una nota con «Nota:» no se recorta como en los avisos', () {
+      const nota = 'Entrega reprogramada para mañana. Nota: llamar antes.';
+      expect(reprogramacion(nota).notasVisibles, nota);
+    });
+
+    test('sin nota no se muestra texto bajo el título', () {
+      expect(reprogramacion('   ').notasVisibles, isNull);
+    });
+
+    testWidgets('la línea de tiempo lo pinta entre los cambios de estado', (
+      tester,
+    ) async {
+      await _montar(tester, [
+        _evento('RECOGIDO', '2026-12-09T16:38:00.000Z'),
+        reprogramacion('Se quitó la reprogramación de la entrega.'),
+        _evento('ENTREGADO', '2026-12-10T19:16:00.000Z'),
+      ]);
+
+      expect(_textos(tester), [
+        'RECOGIDO',
+        '09/12/2026, 10:38 AM',
+        'Cambio en la fecha de entrega',
+        '09/12/2026, 2:30 PM',
+        'Se quitó la reprogramación de la entrega.',
+        'ENTREGADO',
+        '10/12/2026, 1:16 PM',
+      ]);
+    });
+  });
+
   group('LineaTiempoEstado', () {
     testWidgets('pinta los eventos en orden cronológico y hora del negocio',
         (tester) async {

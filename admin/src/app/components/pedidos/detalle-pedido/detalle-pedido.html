@@ -27,6 +27,65 @@
             </div>
           </div>
           <div class="card-body">
+            @if (p.entregaReprogramadaPara) {
+              <div
+                class="alert mb-3"
+                [class.alert-danger]="p.noEntregarHoy"
+                [class.alert-info]="!p.noEntregarHoy"
+              >
+                @if (p.noEntregarHoy) {
+                  <strong>NO ENTREGAR HOY</strong> – reprogramado para el
+                } @else {
+                  Entrega acordada para el
+                }
+                {{ describirEntrega(p.entregaReprogramadaPara, p.franjaEntrega) }}.
+                @if (p.notasCambioEntrega) {
+                  <div class="small mt-1">
+                    <strong>Notas del cambio:</strong> {{ p.notasCambioEntrega }}
+                  </div>
+                }
+              </div>
+            }
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+              <span class="small text-muted">Coordinación con el destinatario:</span>
+              @if (p.entregaConfirmada === true) {
+                <span class="badge bg-success">Confirmada</span>
+              } @else if (p.entregaConfirmada === false) {
+                <span class="badge bg-warning text-dark">Sin confirmar</span>
+              } @else {
+                <span class="badge bg-secondary">Sin datos</span>
+              }
+              @if (p.notaRider) {
+                <span class="small">{{ p.notaRider }}</span>
+              }
+              <span class="ms-auto d-flex gap-2">
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-primary"
+                  (click)="abrirConversacion()"
+                >
+                  Ver conversación
+                </button>
+                @if (puedeReprogramar(p)) {
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline-primary"
+                    (click)="abrirReprogramar()"
+                  >
+                    Reprogramar entrega
+                  </button>
+                  @if (p.entregaReprogramadaPara) {
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-outline-secondary"
+                      (click)="quitarReprogramacion()"
+                    >
+                      Quitar reprogramación
+                    </button>
+                  }
+                }
+              </span>
+            </div>
             <div class="row">
               <div class="col-md-6">
                 <h6>Cliente</h6>

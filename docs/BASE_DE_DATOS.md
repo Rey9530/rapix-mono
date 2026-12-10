@@ -75,6 +75,7 @@ enum EstadoPedido {
 enum TipoEventoPedido {
   AVISO_EN_CAMINO   // el repartidor avisó al vendedor que va hacia el local
   AVISO_LLEGADA     // el repartidor avisó que ya llegó al local y espera afuera
+  ENTREGA_REPROGRAMADA // se cambió (o se quitó) el día de entrega acordado con el destinatario
 }
 
 enum MetodoPago {
@@ -183,6 +184,8 @@ model PerfilVendedor {
   urlLogo         String?
   saldoRecargado  Int      @default(0)  // envíos disponibles en paquetes recargados
   limiteCredito   Decimal  @default(0) @db.Decimal(10, 2)
+  // Cuándo declaró que sus clientes aceptan que Rapix les escriba por WhatsApp (null = no declarado).
+  contactoWhatsappAutorizadoEn DateTime?
   creadoEn        DateTime @default(now())
   actualizadoEn   DateTime @updatedAt
 
@@ -361,6 +364,13 @@ model Pedido {
   entregadoEn         DateTime?
   canceladoEn         DateTime?
 
+  // Coordinación con el destinatario (WhatsApp)
+  entregaConfirmada       Boolean?        // null = sin datos
+  notaRider               String?         // nota para el repartidor
+  entregaReprogramadaPara DateTime? @db.Date  // día acordado; posterior a hoy = «no entregar hoy»
+  franjaEntrega           FranjaEntrega?
+  notasCambioEntrega      String?
+
   creadoEn            DateTime @default(now())
   actualizadoEn       DateTime @updatedAt
 
@@ -387,7 +397,7 @@ model EventoPedido {
   id         String       @id @default(uuid())
   pedidoId   String
   estado     EstadoPedido
-  tipo       TipoEventoPedido? // null = cambio de estado; AVISO_EN_CAMINO | AVISO_LLEGADA = aviso del repartidor al vendedor (no cambia el estado)
+  tipo       TipoEventoPedido? // null = cambio de estado; AVISO_EN_CAMINO | AVISO_LLEGADA = aviso del repartidor al vendedor; ENTREGA_REPROGRAMADA = cambio del día de entrega (ninguno cambia el estado)
   actorId    String?      // usuarioId que generó el evento
   latitud    Float?
   longitud   Float?
@@ -532,6 +542,89 @@ model TokenDispositivo {
 // ============================================================
 // AUDITORIA
 // ============================================================
+
+// ---- Coordinación de entrega por WhatsApp Cloud API (W1) ----
+// Resumen; los comentarios de cada campo están en prisma/schema.prisma.
+
+enum FranjaEntrega { MANANA TARDE }
+
+enum EstadoCoordinacionEntrega {
+  SALUDO_ENVIADO ESPERANDO_UBICACION ESPERANDO_DISPONIBILIDAD ESPERANDO_NUEVA_FECHA CONFIRMANDO_FECHA  // abiertos
+  CONFIRMADA REPROGRAMADA SIN_RESPUESTA NO_CONTACTABLE BAJA                                           // cerrados
+  ESCALADA                                                                                            // espera a un agente
+}
+
+// Un hilo por destinatario (teléfono): como máximo uno abierto a la vez.
+model CoordinacionEntregaHilo {
+  id                 String   @id @default(uuid())
+  telefono           String   // solo dígitos, con código de país
+  nombreDestinatario String
+  idUsuarioWa        String?  // identificador de la persona en WhatsApp (BSUID)
+  estado             EstadoCoordinacionEntrega @default(SALUDO_ENVIADO)
+  cerradoEn          DateTime?   // null = abierto
+  ventanaHasta       DateTime?   // fin de la ventana de 24 h para texto libre
+  recordatorioEn     DateTime?
+  recordatorioEnviadoEn DateTime?
+  cierreEn           DateTime?
+  disponibilidadConfirmada Boolean @default(false)
+  repreguntas        Int      @default(0)
+  fechaPropuesta     DateTime? @db.Date
+  franjaPropuesta    FranjaEntrega?
+  resumenCambio      String?
+  motivoEscalada     String?
+  bloqueadoHasta     DateTime?   // candado de procesamiento
+  creadoEn           DateTime @default(now())
+  actualizadoEn      DateTime @updatedAt
+
+  paquetes CoordinacionEntregaPaquete[]
+  mensajes CoordinacionEntregaMensaje[]
+
+  @@map("coordinacion_entrega_hilos")
+}
+
+model CoordinacionEntregaPaquete {
+  id       String @id @default(uuid())
+  hiloId   String
+  pedidoId String @unique
+  estado   EstadoCoordinacionEntrega
+  creadoEn DateTime @default(now())
+
+  @@map("coordinacion_entrega_paquetes")
+}
+
+model CoordinacionEntregaMensaje {
+  id        String @id @default(uuid())
+  hiloId    String
+  direccion DireccionMensajeWhatsapp   // ENTRANTE | SALIENTE
+  autor     AutorMensajeCoordinacion   // BOT | DESTINATARIO | AGENTE
+  tipo      TipoMensajeCoordinacion    // PLANTILLA | TEXTO | BOTONES | SOLICITUD_UBICACION | UBICACION | OTRO
+  texto     String
+  plantilla String?
+  latitud   Float?
+  longitud  Float?
+  waId              String? @unique    // id del mensaje en WhatsApp: evita procesar dos veces un entrante
+  claveIdempotencia String? @unique    // evita enviar dos veces un saliente
+  estadoEnvio       EstadoEnvioCoordinacion?  // SIMULADO | ENVIADO | ENTREGADO | LEIDO | FALLIDO
+  errorEnvio        String?
+  intencion   String?
+  procesadoEn DateTime?
+  agenteId    String?
+  creadoEn    DateTime @default(now())
+
+  @@map("coordinacion_entrega_mensajes")
+}
+
+// Teléfonos que respondieron BAJA: no se les vuelve a escribir.
+model BajaWhatsapp {
+  id             String   @id @default(uuid())
+  telefono       String   @unique
+  activa         Boolean  @default(true)
+  registradaEn   DateTime @default(now())
+  revertidaEn    DateTime?
+  revertidaPorId String?
+
+  @@map("bajas_whatsapp")
+}
 
 model RegistroAuditoria {
   id          String   @id @default(uuid())

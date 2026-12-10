@@ -9,15 +9,18 @@ import '../../features/autenticacion/pantalla_inicio_sesion.dart';
 import '../../features/billetera/pantalla_billetera.dart';
 import '../../features/cierre/pantalla_cierre_diario.dart';
 import '../../features/en_curso/pantalla_lista_en_curso.dart';
+import '../../features/en_curso/proveedor_en_curso.dart';
 import '../../features/entregas/borrador_entrega.dart';
 import '../../features/entregas/pantalla_comprobante_entrega.dart';
 import '../../features/entregas/pantalla_detalle_entrega.dart';
 import '../../features/entregas/pantalla_lista_entregas.dart';
+import '../../features/entregas/proveedor_entregas.dart';
 import '../../features/inicio/pantalla_inicio.dart';
 import '../../features/mapa/pantalla_mapa_punto.dart';
 import '../../features/mapa/pantalla_mapa_ruta.dart';
 import '../../features/recogidas/pantalla_detalle_recogida.dart';
 import '../../features/recogidas/pantalla_lista_recogidas.dart';
+import '../../features/recogidas/proveedor_recogidas.dart';
 import '../../features/splash/pantalla_splash.dart';
 
 final enrutadorAppProveedor = Provider<GoRouter>((ref) {
@@ -33,6 +36,13 @@ final enrutadorAppProveedor = Provider<GoRouter>((ref) {
       orElse: () => false,
     );
     if (!estaAutenticado) return;
+    // La notificación avisa de un cambio en un pedido (p. ej. «No entregar
+    // hoy»): se descarta lo que había en memoria para que el detalle y las
+    // listas muestren lo que dice ahora el servidor, y no una copia vieja.
+    ref.invalidate(pedidoPorIdProveedor);
+    ref.invalidate(recogidasPendientesProveedor);
+    ref.invalidate(pedidosEnCursoProveedor);
+    ref.invalidate(entregasPendientesProveedor);
     enrutador.go(ruta);
     servicioPush.deepLinkPendiente.value = null;
   }

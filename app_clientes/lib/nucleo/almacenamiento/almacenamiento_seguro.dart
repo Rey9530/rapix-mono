@@ -14,6 +14,8 @@ class AlmacenamientoSeguro {
   static const _claveTokenFcm = 'token_fcm';
   static const _claveConsejoAvisoLlegada = 'consejo_aviso_llegada_visto';
   static const _claveTutorialEscaneoVineta = 'tutorial_escaneo_vineta_visto';
+  static const _claveAvisoCoordinacionWhatsapp =
+      'aviso_coordinacion_whatsapp_descartado';
 
   Future<void> guardarTokens({
     required String tokenAcceso,
@@ -58,6 +60,15 @@ class AlmacenamientoSeguro {
 
   Future<void> marcarTutorialEscaneoVinetaVisto() =>
       _almacen.write(key: _claveTutorialEscaneoVineta, value: '1');
+
+  /// Si el vendedor descarta el aviso que invita a activar la coordinación
+  /// de entrega por WhatsApp, no vuelve a aparecer en este teléfono: la marca
+  /// tampoco se borra al cerrar sesión.
+  Future<bool> avisoCoordinacionWhatsappDescartado() async =>
+      await _almacen.read(key: _claveAvisoCoordinacionWhatsapp) == '1';
+
+  Future<void> marcarAvisoCoordinacionWhatsappDescartado() =>
+      _almacen.write(key: _claveAvisoCoordinacionWhatsapp, value: '1');
 
   Future<void> limpiar() async {
     await _almacen.delete(key: _claveTokenAcceso);

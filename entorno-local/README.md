@@ -75,6 +75,13 @@ Creadas en la copia local, con datos ficticios. La contraseña de las tres es la
 - **Sin clave real (lo normal):** `node entorno-local/scripts/anthropic-simulado.mjs` levanta en `127.0.0.1:53111` un servidor que imita la API de Anthropic con respuestas inventadas. En `backend/.env`: `ANTHROPIC_API_KEY=clave-simulada-local` y `ANTHROPIC_BASE_URL=http://127.0.0.1:53111`. `python -I entorno-local/scripts/probar-escaneo-vineta.py` recorre todos los casos.
 - **Con la API real (solo para medir costo, tiempo y acierto):** clave real en `backend/.env`, `ANTHROPIC_BASE_URL` vacío y `pwsh entorno-local/scripts/arrancar-backend.ps1 -ConAnthropic`. Lo único que sale hacia Anthropic es la foto que se sube al endpoint; ningún dato de la copia de la base. `python -I entorno-local/scripts/medir-escaneo-vinetas.py <carpeta de fotos>` imprime solo números, nunca lo leído.
 
+## Coordinación de entrega por WhatsApp (W1)
+
+En `backend/.env` local: `COORDINACION_ENTREGA_CANAL=cloud-api`, `WHATSAPP_APP_SECRET` y `WHATSAPP_WEBHOOK_VERIFY_TOKEN` con valores de prueba, sin token ni número de Meta y con `WHATSAPP_LISTA_BLANCA` vacía (el preflight falla si no lo está). Nada sale hacia Meta: cada mensaje queda como `SIMULADO`.
+
+- `python -I entorno-local/scripts/probar-coordinacion-entrega.py`: recorre el flujo por HTTP con webhooks simulados y firmados (requiere el backend y el proveedor simulado de Anthropic). Crea pedidos inventados («Destinatario Prueba W1», teléfonos `200001xx`) y los borra. Con `--conservar` los deja para mirarlos en el admin; `--limpiar` los borra.
+- `node entorno-local/scripts/admin-coordinacion.mjs [carpeta-de-capturas]`: recorre la pantalla del admin en un navegador sin interfaz (requiere el admin en `:4300` y los datos de `--conservar`).
+
 ## Si hace falta un envío real
 
 No se cambia `MODO_SALIENTE` ni se añaden credenciales por cuenta propia. Un envío real (un push al emulador, un WhatsApp) solo se prueba con cuentas y números de prueba indicados expresamente por el responsable del proyecto.

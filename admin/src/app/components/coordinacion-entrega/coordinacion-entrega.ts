@@ -1,0 +1,124 @@
+import { CommonModule } from "@angular/common";
+import { Component, OnInit, computed, inject, signal } from "@angular/core";
+import { RouterModule } from "@angular/router";
+
+import { NgbModal } from "@ng-bootstrap/ng-bootstrap";
+import { ToastrService } from "ngx-toastr";
+
+import { ConversacionModal } from "./conversacion.modal";
+import { CoordinacionEntregaServicio } from "../../nucleo/datos/coordinacion-entrega.servicio";
+import {
+  BajaWhatsapp,
+  COLOR_ESTADO_COORDINACION,
+  ESTADOS_COORDINACION,
+  ETIQUETA_ESTADO_COORDINACION,
+  EstadoCoordinacion,
+  HiloCoordinacion,
+  MOTIVO_ESCALADA,
+} from "../../nucleo/modelos/coordinacion-entrega.modelo";
+
+@Component({
+  selector: "app-coordinacion-entrega",
+  imports: [CommonModule, RouterModule],
+  templateUrl: "./coordinacion-entrega.html",
+  styleUrl: "./coordinacion-entrega.scss",
+})
+export class CoordinacionEntrega implements OnInit {
+  private readonly servicio = inject(CoordinacionEntregaServicio);
+  private readonly modal = inject(NgbModal);
+  private readonly toast = inject(ToastrService);
+
+  readonly estados = ESTADOS_COORDINACION;
+  readonly etiqueta = ETIQUETA_ESTADO_COORDINACION;
+  readonly color = COLOR_ESTADO_COORDINACION;
+  readonly motivo = MOTIVO_ESCALADA;
+
+  readonly cargando = signal(false);
+  readonly datos = signal<HiloCoordinacion[]>([]);
+  readonly totalPaginas = signal(0);
+  readonly totales = signal<Partial<Record<EstadoCoordinacion, number>>>({});
+  readonly mensajeError = signal<string | null>(null);
+  readonly estado = signal<EstadoCoordinacion | undefined>(undefined);
+  readonly pagina = signal(1);
+  readonly totalGeneral = computed(() =>
+    Object.values(this.totales()).reduce((suma, n) => suma + (n ?? 0), 0),
+  );
+
+  readonly verBajas = signal(false);
+  readonly bajas = signal<BajaWhatsapp[]>([]);
+
+  ngOnInit(): void {
+    this.recargar();
+  }
+
+  recargar(): void {
+    this.cargando.set(true);
+    this.mensajeError.set(null);
+    this.servicio
+      .listar({ estado: this.estado(), pagina: this.pagina(), limite: 20 })
+      .subscribe({
+        next: (r) => {
+          this.datos.set(r.datos);
+          this.totalPaginas.set(r.meta.totalPaginas);
+          this.totales.set(r.totalesPorEstado);
+          this.cargando.set(false);
+        },
+        error: (e) => {
+          this.cargando.set(false);
+          this.mensajeError.set(
+            e?.error?.mensaje ?? "No se pudieron cargar las conversaciones.",
+          );
+        },
+      });
+  }
+
+  filtrar(estado: EstadoCoordinacion | undefined): void {
+    this.estado.set(estado);
+    this.pagina.set(1);
+    this.recargar();
+  }
+
+  irPagina(p: number): void {
+    if (p < 1 || (this.totalPaginas() && p > this.totalPaginas())) return;
+    this.pagina.set(p);
+    this.recargar();
+  }
+
+  abrir(hilo: HiloCoordinacion): void {
+    const ref = this.modal.open(ConversacionModal, {
+      size: "lg",
+      centered: true,
+      scrollable: true,
+    });
+    ref.componentInstance.hiloId = hilo.id;
+    // Al cerrar puede haber cambiado de estado o tener mensajes nuevos.
+    ref.hidden.subscribe(() => this.recargar());
+  }
+
+  alternarBajas(): void {
+    this.verBajas.update((visible) => !visible);
+    if (this.verBajas()) this.cargarBajas();
+  }
+
+  private cargarBajas(): void {
+    this.servicio.listarBajas().subscribe({
+      next: (bajas) => this.bajas.set(bajas),
+      error: () => this.toast.error("No se pudieron cargar las bajas."),
+    });
+  }
+
+  revertirBaja(baja: BajaWhatsapp): void {
+    const pregunta =
+      `¿Volver a escribir por WhatsApp al +${baja.telefono}?\n\n` +
+      "Hazlo solo si esa persona lo pidió expresamente.";
+    if (!confirm(pregunta)) return;
+    this.servicio.revertirBaja(baja.id).subscribe({
+      next: () => {
+        this.toast.success("Baja revertida");
+        this.cargarBajas();
+      },
+      error: (e) =>
+        this.toast.error(e?.error?.mensaje ?? "No se pudo revertir la baja"),
+    });
+  }
+}

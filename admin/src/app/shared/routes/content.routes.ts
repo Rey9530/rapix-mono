@@ -59,6 +59,17 @@ export const content: Routes = [
       ),
   },
   {
+    path: "coordinacion-entregas",
+    data: {
+      title: "Coordinación de entregas",
+      breadcrumb: "Coordinación de entregas",
+    },
+    loadChildren: () =>
+      import(
+        "../../components/coordinacion-entrega/coordinacion-entrega.routes"
+      ).then((r) => r.coordinacionEntregaRoutes),
+  },
+  {
     path: "configuracion",
     data: { title: "Configuración", breadcrumb: "Configuración" },
     loadChildren: () =>
