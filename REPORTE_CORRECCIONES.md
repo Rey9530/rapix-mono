@@ -10,8 +10,8 @@ Rama: `feat/correcciones-dic-2026` (sin push, un commit por ítem). Todo se prob
 |---|---|---|
 | Entorno aislado y bloqueo de envíos | Fase 1 | ✅ Completado |
 | R1 – La app se cierra al tomar la foto de entrega | Bug | ✅ Completado |
-| R2 – El mapa no muestra la ruta | Bug | ✅ Completado (con una decisión pendiente sobre pedidos sin coordenadas) |
-| C3 – Historial con fechas desordenadas | Bug | ✅ Completado (con una decisión pendiente sobre la anticipación de las recogidas) |
+| R2 – El mapa no muestra la ruta | Bug | ✅ Completado (pedidos sin coordenadas: se pedirá la ubicación por WhatsApp, con W1) |
+| C3 – Historial con fechas desordenadas | Bug | ✅ Completado (la anticipación de las recogidas se mantiene en 1 día) |
 | C7 – Comprobantes de entrega no se ven en la app del cliente | Bug (solicitado el 8 dic) | ✅ Completado |
 | A1 – Deshabilitar repartidores por zona para la asignación | Bug + mejora (solicitado el 8 dic) | ✅ Completado (requiere volver a guardar la zona tras desplegar) |
 | R3 – Un solo «Total a cobrar» | Mejora | ✅ Hecho (opción A: solo el monto contra entrega) |
@@ -193,11 +193,13 @@ Mapbox cobra por petición, sin importar cuántas paradas lleve. Directions y Op
 
 Las notificaciones de la recogida de prueba quedaron en `[DRY-RUN]`. A Mapbox solo se enviaron coordenadas de paradas.
 
-**Decisión pendiente: pedidos sin coordenadas de destino**
+**Decisión (9 dic): pedidos sin coordenadas de destino → opción 1**
+
+Se pedirá la ubicación al destinatario por WhatsApp. No requiere trabajo nuevo: es lo que ya hace W1, así que empezará a funcionar cuando W1 se active. Las opciones 2 y 3 quedan descartadas. Las opciones que se valoraron:
 
 Con el 91 % de los pedidos sin coordenadas, la ruta de entrega solo cubre una parte pequeña del trabajo real. Opciones:
 
-1. **Pedir la ubicación al destinatario por WhatsApp** (recomendada): encaja con W1, que ya contempla que el destinatario comparta su ubicación. No cambia el trabajo del vendedor.
+1. **Pedir la ubicación al destinatario por WhatsApp** (elegida): encaja con W1, que ya contempla que el destinatario comparta su ubicación. No cambia el trabajo del vendedor.
 2. Hacer obligatoria la ubicación al crear el pedido: resuelve el problema de raíz, pero el vendedor muchas veces no la conoce.
 3. Geocodificar la dirección escrita: barato de implementar, pero poco fiable con las direcciones que hay en los datos (muchas son solo el nombre de un lugar, sin calle ni número); pondría paradas en lugares equivocados.
 
@@ -277,14 +279,16 @@ Tabla comparativa (pedidos reales identificados solo por su código). Cada pedid
 
 Evidencia (fuera de git): `entorno-local/generado/logs/c3-comparacion-antes.txt` y `c3-comparacion-despues.txt` (los 70 eventos, lado a lado), capturas `c3-02-detalle-antes` y `c3-04-detalle-despues`.
 
-**Decisión pendiente: ¿desde cuándo ve el rider una recogida programada para mañana?**
+**Decisión (9 dic): el rider sigue viendo hoy las recogidas programadas para mañana**
+
+Se mantiene `DIAS_ANTICIPACION_RECOGIDA = 1`, que es como funciona la operación hoy. No hay cambio de código. El razonamiento:
 
 El desfase de 6 horas tenía un efecto que nadie había pedido pero del que la operación depende hoy: como el pedido «para mañana» quedaba guardado con fecha de hoy por la tarde, **aparecía de inmediato en las recogidas del rider**. En los datos reales, 13 de 71 pedidos se recogieron el día anterior al programado y 8 incluso se entregaron antes.
 
 Al corregir la fecha, ese efecto habría desaparecido y los pedidos creados después de las 7:50 AM no se verían hasta el día siguiente. Para no cambiar la operación sin consultarlo, **se dejó exactamente como funciona hoy**, pero ahora de forma explícita: una constante (`DIAS_ANTICIPACION_RECOGIDA = 1` en `repartidores.servicio.ts`) indica que lo programado para mañana ya se ve hoy.
 
-- Mantener `1` (estado actual, recomendado mientras no se decida otra cosa).
-- Cambiar a `0` si la hora de corte debe cumplirse de forma estricta: el rider vería cada recogida solo el día programado.
+- Mantener `1` (**elegido**).
+- Cambiar a `0` si algún día la hora de corte debe cumplirse de forma estricta: el rider vería cada recogida solo el día programado. Es cambiar esa constante.
 
 **Pendiente / límites**
 
@@ -377,7 +381,7 @@ Todos los pedidos de las pruebas eran de la tienda de prueba y se borraron al te
 - Deshabilitar o quitar a un repartidor **no reasigna los pedidos que ya tiene**; se reasignan a mano desde el panel.
 - La asignación manual sigue permitiendo elegir a un repartidor deshabilitado (es una decisión explícita del administrador); el panel lo señala con una etiqueta.
 - Si ningún repartidor de la zona recibe pedidos, los pedidos nuevos quedan en «pendiente de asignación».
-- La marca «Primario» sigue sin influir en la asignación automática (reparte por carga). Si se quiere que el primario tenga prioridad, es un cambio pequeño; no se hizo por no haberse pedido.
+- La marca «Primario» sigue sin influir en la asignación automática (reparte por carga). **Decidido el 9 dic: se deja así.** Dar prioridad al primario sería un cambio pequeño si más adelante se quiere.
 
 ---
 
@@ -479,7 +483,7 @@ Todas las notificaciones de pedido identificaban el envío por el código de seg
 
 **Pendiente / límites**
 
-- Si un vendedor tiene el mismo día dos paquetes para la misma persona, las dos notificaciones dirán lo mismo; se distinguen al tocarlas. Si se prefiere, se puede añadir el código entre paréntesis al final del texto.
+- Si un vendedor tiene el mismo día dos paquetes para la misma persona, las dos notificaciones dirán lo mismo; se distinguen al tocarlas. **Decidido el 9 dic: no se añade el código por ahora**; si el caso resulta frecuente, se puede poner entre paréntesis al final del texto.
 - El caso de respaldo (sin nombre) no se probó por HTTP porque la API no permite crear un pedido sin nombre de destinatario.
 - Los textos de WhatsApp al destinatario no son de este ítem; se redefinen en W1.
 
@@ -1012,12 +1016,12 @@ El vendedor no estaba afectado (su restricción no usa alternativas). En el admi
 
 ## Decisiones pendientes
 
+Cerradas el 9 dic (el detalle está en la sección de cada ítem): **R2**, pedir la ubicación al destinatario por WhatsApp (lo hace W1); **C3**, mantener un día de anticipación en las recogidas; **A1**, «Primario» sigue sin dar prioridad; **C2**, no añadir el código de seguimiento a los avisos; **C4**, el mapa de cobertura muestra todos los locales (hecho); **C6**, medido con la API real, se mantiene Sonnet 5.5.
+
+Siguen abiertas:
+
 | Ítem | Decisión |
 |---|---|
-| R2 | Qué hacer con los pedidos sin coordenadas de destino (ver sección R2) |
-| C3 | Con cuánta anticipación ve el rider una recogida programada (ver sección C3) |
-| A1 | Si la marca «Primario» debe dar prioridad en la asignación automática |
-| C2 | Si se quiere añadir el código de seguimiento al final de los avisos al vendedor |
 | R4 | La prueba con push real y la alarma en un teléfono queda para después del despliegue (decidido el 9 dic): no se envía ningún push desde este entorno |
 | W1 | Para activarlo faltan los prerrequisitos de Meta (número nuevo, token, *app secret*, plantillas aprobadas) y tu autorización para la prueba real con el número de prueba y tu número personal (ver «Para activarlo» en la sección W1) |
 | S1 | Si se quita el rol `CLIENTE` del registro público, y revisar los registros de acceso de producción (ver sección S1) |
