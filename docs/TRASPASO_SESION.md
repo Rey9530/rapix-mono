@@ -1,8 +1,8 @@
 # Traspaso de sesión – Correcciones de diciembre 2026
 
-> Actualizado: 9 dic 2026 · Rama `feat/correcciones-dic-2026` · Worktree `F:\rapix-dic`
+> Actualizado: 9 dic 2026 (noche) · Rama `feat/correcciones-dic-2026` · Worktree `F:\rapix-dic`
 > Para quién: el agente (o la persona) que retome este trabajo sin haber visto la conversación anterior.
-> Resumen: de los 11 ítems del encargo más 2 añadidos, 12 están hechos y confirmados; falta medir C6 con la API real y todo W1.
+> Resumen: los 11 ítems del encargo, los 2 añadidos y la corrección de seguridad S1 están implementados y confirmados. Falta lo que depende del responsable: medir C6 con la API real, y los prerrequisitos de Meta y la prueba real de W1.
 
 Este documento dice **dónde quedó el trabajo y cómo seguir**. El detalle de cada ítem (causa raíz, cambios, pruebas, pendientes) está en [`REPORTE_CORRECCIONES.md`](../REPORTE_CORRECCIONES.md); los diseños de la fase 4, en [`DISENOS_FASE_4.md`](./DISENOS_FASE_4.md); el entorno local, en [`entorno-local/README.md`](../entorno-local/README.md).
 
@@ -47,9 +47,10 @@ Convenciones del proyecto (`CLAUDE.md` de la raíz): todo en español, identific
 | Diseños | R4, C6 y W1 | Escritos | `3797c15` |
 | R4 | «Voy en camino» / «Ya llegué» con alarma (nivel A + B, límites 30 min / 3 min, máx. 3) | Hecho; falta la prueba con push real | `7d9b74f` |
 | C6 | «Escanear viñeta» con IA | Hecho, **probado solo con proveedor simulado**; falta medir con la API real | `f8a3797` |
-| W1 | Coordinación de entrega por WhatsApp Cloud API | **Solo diseño. Sin aprobar. No implementar** | — |
+| S1 | Fuga de pedidos ajenos en `GET /pedidos` (hallazgo; corrección aprobada el 9 dic) | Hecho | `7db5b92` |
+| W1 | Coordinación de entrega por WhatsApp Cloud API (aprobado el 9 dic con lo propuesto) | Hecho y **probado solo en simulado**; apagado por defecto. Faltan prerrequisitos de Meta y la prueba real | `ec13397` |
 
-Árbol de trabajo limpio tras `f8a3797`. Pruebas al cerrar la sesión: backend 160 de 160 (13 suites), `app_clientes` 123 de 123, `app_rider` 99 de 99 (medido al cerrar R4).
+Árbol de trabajo limpio tras `ec13397`. Pruebas al cerrar la sesión: backend 267 de 267 (18 suites), `app_clientes` 167 de 167, `app_rider` 169 de 169; `probar-coordinacion-entrega.py` 92 de 92 y `admin-coordinacion.mjs` 20 de 20.
 
 Avisos que ya existían y no son de estos cambios: `flutter analyze` de `app_clientes` da 9 avisos; ESLint marca errores en `backend/src/modulos/repartidores/repartidores.servicio.ts` (líneas 75–112).
 
@@ -57,13 +58,12 @@ Avisos que ya existían y no son de estos cambios: `flutter analyze` de `app_cli
 
 | # | Pendiente | Depende de |
 |---|---|---|
-| 1 | **C6: medir costo, tiempo y acierto con la API real** (Sonnet 5.5 frente a Haiku 5.5). Procedimiento en la sección 6 | Que el responsable ponga `ANTHROPIC_API_KEY` en `backend/.env` del worktree y confirme que las fotos de `F:\delivery-system-docs\fotos\` (21 JPG, no revisadas; pueden ser viñetas reales) pueden enviarse a Anthropic |
-| 2 | **W1 completo** | Aprobación del diseño y respuestas a las 7 preguntas de «Lo que necesito de ti» en `DISENOS_FASE_4.md` (plantillas, tiempos 30/60 min, reprogramados fuera de ruta, reglas de fecha, número nuevo o actual, consentimiento, credenciales de Meta y número personal de pruebas) |
-| 3 | R4: prueba de extremo a extremo con un push real y escuchar la alarma en un teléfono | Autorización expresa, proyecto Firebase de pruebas y teléfono de prueba |
-| 4 | Corregir o no la fuga `GET /pedidos?zonaId=…` (un repartidor ve todos los pedidos de la zona). Fuera del encargo, gravedad alta | Decisión del responsable |
-| 5 | Decisiones menores de R2, C3, A1, C2 y C4 | Tabla «Decisiones pendientes» del reporte |
-
-Sobre C6: no hubo un «apruebo C6» literal. Se tomó como visto bueno que el responsable entregó la carpeta de fotos y avisó de que tenía la clave. Quedó dicho en el reporte y en el último mensaje de la sesión.
+| 1 | **C6: medir costo, tiempo y acierto con la API real** (Sonnet 5.5 frente a Haiku 5.5). Procedimiento en la sección 6. El envío de las 21 fotos de `F:\delivery-system-docs\fotos\` a Anthropic **quedó autorizado el 9 dic** | Que el responsable ponga `ANTHROPIC_API_KEY` en `backend/.env` del worktree (al cerrar esta sesión seguía la clave simulada). No pedirle que la pegue en el chat ni imprimirla |
+| 2 | **W1: activarlo.** Pasos en «Para activarlo» de la sección W1 del reporte | Número nuevo, token, *app secret* y plantillas aprobadas en Meta; autorización expresa para la prueba real con el número de prueba de Meta y su número personal |
+| 3 | W1: ver las dos apps en emulador (solo tienen pruebas automáticas) y probar el clasificador con la IA real | Lo primero se puede hacer sin esperar a nadie; lo segundo, cuando esté la clave de Anthropic |
+| 4 | R4: prueba de extremo a extremo con un push real y escuchar la alarma en un teléfono | **Decidido el 9 dic: queda para después del despliegue.** No se envía ningún push desde este entorno |
+| 5 | S1: revisar los registros de acceso de producción y decidir si se quita el rol `CLIENTE` del registro público | Decisión del responsable |
+| 6 | Decisiones menores de R2, C3, A1, C2 y C4 | Tabla «Decisiones pendientes» del reporte |
 
 ## 5. Entorno: cómo levantarlo otra vez
 
@@ -129,11 +129,11 @@ Para repetir el flujo «primera vez» del tutorial de viñetas: `"$ADB" -s emula
 
 Limpieza de datos de prueba: `entorno-local/generado/limpiar-pruebas.sql` borra los pedidos del vendedor de prueba cuyo cliente empieza por «Cliente Prueba C» (cambiar el patrón si el pedido tiene otro nombre). Cupo de viñetas: borrar las claves `vineta:*` de Redis.
 
-Scripts de verificación HTTP por ítem (versionados, en `entorno-local/scripts/`): `demostrar-bloqueo.mjs`, `probar-foto-entrega.sh`, `comparar-historial.py`, `probar-cobros.py`, `probar-locales.py`, `probar-avisos-recogida.py`, `probar-escaneo-vineta.py`.
+Scripts de verificación HTTP por ítem (versionados, en `entorno-local/scripts/`): `demostrar-bloqueo.mjs`, `probar-foto-entrega.sh`, `comparar-historial.py`, `probar-cobros.py`, `probar-locales.py`, `probar-avisos-recogida.py`, `probar-escaneo-vineta.py`, `probar-alcance-listado.py`, `probar-coordinacion-entrega.py`, `admin-coordinacion.mjs`.
 
 ## 6. Procedimiento para la medición real de C6
 
-Solo cuando el responsable haya puesto la clave y confirmado el uso de las fotos.
+Solo cuando el responsable haya puesto la clave. El uso de las 21 fotos quedó autorizado el 9 dic.
 
 1. Comprobar sin imprimirla que la clave está: `grep -c '^ANTHROPIC_API_KEY=.\+' backend/.env` y que `ANTHROPIC_BASE_URL=` está vacío.
 2. Detener el backend en marcha y arrancarlo con `pwsh -NoProfile -File F:\rapix-dic\entorno-local\scripts\arrancar-backend.ps1 -ConAnthropic`. Ese interruptor es lo único que abre `api.anthropic.com` en la guardia de red; lo único que viaja es la foto que se sube.
@@ -146,16 +146,16 @@ Solo cuando el responsable haya puesto la clave y confirmado el uso de las fotos
 
 Control del proveedor simulado: `curl -s -X POST http://127.0.0.1:53111/__escenario -H "content-type: application/json" -d '{"nombre":"impresa"}'` (escenarios: `impresa`, `manuscrita`, `incompleta`, `ilegible`, `error500`, `sobrecarga-una-vez`, `clave-invalida`, `rechazo400`, `json-roto`, `lento`) y `GET /__estado` para ver la última petición recibida.
 
-## 7. Si se aprueba W1
+## 7. W1: dónde quedó
 
-Punto de partida, todo en `DISENOS_FASE_4.md`:
+Implementado en `ec13397`. Todo el detalle está en `backend/src/modulos/coordinacion-entrega/README.md` y en la sección W1 del reporte.
 
-- Se reutiliza el módulo `backend/src/modulos/confirmacion-entrega/` (tablas de conversación, disparador, cron, resolución de enlaces de Maps, validación de cobertura). Se reemplazan el canal (Cloud API en lugar de Baileys, que queda apagado), el intérprete (Claude Haiku 5.5 con `@anthropic-ai/sdk` y salida estructurada, igual que en `escaneo-vineta/lector-vineta.servicio.ts`) y el flujo.
-- El adaptador de Cloud API nace **detrás de `CompuertaSalienteServicio`** (`backend/src/comun/compuerta-saliente/`). Con la copia de producción el modo `dry-run` sigue activo y nada se envía.
-- Hay que crear el webhook entrante, el registro de bajas, la deduplicación de mensajes entrantes y la pantalla del admin.
-- Pruebas: solo con el número de prueba de Meta y con el número personal que dé el responsable.
-- El MCP de Meta se instala con `claude mcp add --transport http meta-devtools https://mcp.facebook.com/devtools` y requiere que el responsable inicie sesión por OAuth.
-- De paso: hoy el clasificador de IA del bot (`ia-clasificador.servicio.ts`) llama al proveedor sin pasar por la compuerta (hallazgo anotado en el reporte).
+- Módulo nuevo `coordinacion-entrega`, con **tablas propias** (no reutiliza las de `confirmacion-entrega`, que sigue intacto). Cuál de los dos atiende los pedidos lo decide `COORDINACION_ENTREGA_CANAL` (`baileys` por defecto; en el `.env` local está en `cloud-api`).
+- En local todo queda como `SIMULADO`: `MODO_SALIENTE=dry-run`, sin token ni número de Meta y `WHATSAPP_LISTA_BLANCA` vacía (el preflight falla si no lo está). **No cambiar nada de eso sin autorización expresa.**
+- Verificación: `python -I entorno-local/scripts/probar-coordinacion-entrega.py` (necesita el backend y el proveedor simulado de Anthropic; `--conservar` deja los datos inventados y `--limpiar` los borra) y `node entorno-local/scripts/admin-coordinacion.mjs` (necesita el admin en `:4300` y los datos conservados).
+- El proveedor simulado de Anthropic también responde al clasificador de W1, con reglas fijas (`clasificar()` en `anthropic-simulado.mjs`): una frase que no contemple se clasifica como «no entendido».
+- Para la prueba real hará falta el MCP de Meta o el panel de desarrolladores para registrar las plantillas (texto exacto en `guion.ts`) y configurar el webhook. Solo con el número de prueba de Meta y el número personal que dé el responsable, en `WHATSAPP_LISTA_BLANCA`.
+- Al detener `ng serve` desde una tarea en segundo plano puede quedar vivo el proceso `node` en el puerto 4300: comprobarlo con `netstat -ano | grep ":4300 "` y detener ese proceso.
 
 ## 8. Tropiezos ya resueltos (para no repetirlos)
 
@@ -178,9 +178,7 @@ Notas técnicas de la API de Claude usadas en C6: `client.messages.parse` con `o
 ## 9. Siguientes pasos, en orden
 
 1. Leer este archivo, la tabla «Estado» y «Decisiones pendientes» de `REPORTE_CORRECCIONES.md`.
-2. Preguntar al responsable por los puntos 1 a 4 de la sección 4 si no los ha respondido.
-3. Con la clave y la confirmación de las fotos: sección 6. Actualizar el reporte y confirmar.
-4. Con W1 aprobado: sección 7. Un commit para W1, con sus pruebas HTTP y su sección en el reporte.
-5. Al cerrar: repasar que el reporte tiene todos los ítems con causa raíz, cambios, pruebas, evidencia y pendientes. El push y la fusión los decide y hace el responsable.
-
-Mientras tanto no hay nada más que avanzar sin su respuesta.
+2. Comprobar si ya está la clave: `grep -c 'sk-ant' backend/.env` (solo el recuento). Si está: sección 6, actualizar el reporte y hacer su commit.
+3. Si el responsable trae las credenciales de Meta y autoriza la prueba real de W1: seguir «Para activarlo» del reporte, empezando por el número de prueba y la lista blanca.
+4. Sin esperar a nadie se puede: ver los cambios de W1 de las dos apps en los emuladores (sección 5) y anotar el resultado en el reporte.
+5. El push y la fusión de la rama los decide y hace el responsable.
