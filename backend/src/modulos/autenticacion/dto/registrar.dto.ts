@@ -11,11 +11,12 @@ import {
 } from 'class-validator';
 import { EsContrasenaFuerte } from '../../../comun/validadores/es-contrasena-fuerte.decorador.js';
 
-// Solo VENDEDOR y CLIENTE pueden registrarse por el endpoint público.
-// ADMIN y REPARTIDOR los crea un admin (Tarea 1.6).
+// Solo VENDEDOR puede registrarse por el endpoint público.
+// ADMIN y REPARTIDOR los crea un admin (Tarea 1.6). El rol CLIENTE sigue en el
+// enum `RolUsuario`, pero no tiene ninguna función en las apps: mientras no la
+// tenga, nadie debe poder crearse una cuenta con sesión válida y sin dueño.
 export enum RolRegistrable {
   VENDEDOR = 'VENDEDOR',
-  CLIENTE = 'CLIENTE',
 }
 
 export class RegistrarDto {
@@ -50,7 +51,7 @@ export class RegistrarDto {
   nombreCompleto!: string;
 
   @ApiProperty({ enum: RolRegistrable, example: RolRegistrable.VENDEDOR })
-  @IsEnum(RolRegistrable)
+  @IsEnum(RolRegistrable, { message: 'El rol debe ser VENDEDOR.' })
   rol!: RolRegistrable;
 
   // Campos opcionales de PerfilVendedor (se persistirán cuando la Tarea 2.1

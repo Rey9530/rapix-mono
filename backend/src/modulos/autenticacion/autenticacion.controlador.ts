@@ -44,7 +44,7 @@ export class AutenticacionControlador {
   @Publico()
   @Post('registrar')
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Registrar un nuevo VENDEDOR o CLIENTE' })
+  @ApiOperation({ summary: 'Registrar un nuevo VENDEDOR' })
   @ApiCreatedResponse({ type: RespuestaAutenticacionDto })
   registrar(
     @Body() dto: RegistrarDto,

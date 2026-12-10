@@ -1024,16 +1024,56 @@ El vendedor no estaba afectado (su restricción no usa alternativas). En el admi
 | Admin: `zonaId` + código exacto | 89 (sumaba) | 1 |
 | Sin token | 401 | 401 |
 
-- Script: `entorno-local/scripts/probar-alcance-listado.py` (peticiones HTTP reales; crea la cuenta `CLIENTE` y la borra al terminar).
+- Script: `entorno-local/scripts/probar-alcance-listado.py` (peticiones HTTP reales; crea una cuenta `CLIENTE` inventada y la borra al terminar).
 - Pruebas unitarias: 11 nuevas (`filtro-listado-pedidos.spec.ts`); backend 171 de 171 en 14 suites.
 - Regresión: `probar-cobros.py` sigue pasando; `/repartidores/yo/pedidos`, que es lo que usa la app del repartidor, no cambia.
 
 **Pendiente / límites**
 
 - Sin migración. Solo backend; las apps y el admin no cambian.
-- **Conviene revisar los registros de acceso de producción** por si alguna cuenta `CLIENTE` o de repartidor llamó a `GET /pedidos` con `zonaId` o `busqueda`: hasta el despliegue la fuga sigue abierta allí. En la copia local no hay ninguna cuenta `CLIENTE`.
 - No revisé el resto de los módulos con este mismo criterio (billetera, cierres, reportes). Solo `pedidos`.
-- El registro público sigue aceptando el rol `CLIENTE`, que hoy no tiene ninguna función en las apps. Quitarlo es decisión tuya.
+- Hasta que esto se despliegue, la fuga sigue abierta en producción.
+
+**El rol `CLIENTE` ya no se puede registrar (9 dic)**
+
+Me pediste seguir con este punto; lo quité porque nada lo usa. Va en su propio commit, así que se revierte solo si prefieres conservarlo.
+
+- En la copia local de la base no hay **ninguna** cuenta con rol `CLIENTE`, y la app del vendedor siempre se registra como `VENDEDOR`. El rol no tiene ninguna pantalla ni función.
+- `POST /autenticacion/registrar` solo acepta `rol: "VENDEDOR"`. Cualquier otro valor, o ninguno, responde `400` con «El rol debe ser VENDEDOR.».
+- El rol sigue existiendo en la base y en el admin (sin migración). Si llegara a existir una cuenta así, sigue sin alcanzar ningún pedido (listado vacío y `403`).
+- Probado con peticiones reales: `CLIENTE` → 400, `ADMIN` → 400, sin rol → 400, vendedor sin datos del negocio → 400, vendedor completo → 201 con su perfil (cuenta inventada, borrada después; su correo de verificación quedó simulado). `probar-alcance-listado.py` comprueba ahora el 400 y crea la cuenta `CLIENTE` directamente en la base local. Backend: 267 de 267.
+
+**Revisión de los registros de producción: qué buscar (no la hice)**
+
+No me conecto a producción, así que esta parte es tuya. Lo que sí pude establecer para acotarla:
+
+- El backend **no guarda** registro de peticiones, y `registros_auditoria` solo anota acciones del admin. La única fuente es el registro de accesos del proxy o del proveedor que sirve el API (Nginx, Cloudflare, balanceador…), si se conserva.
+- Ni la app del vendedor ni la del repartidor envían `zonaId` o `busqueda` a `GET /pedidos`; la del repartidor ni siquiera llama a esa ruta (usa `/repartidores/yo/pedidos`). **Solo el panel de administración** (un navegador) hace esas consultas. Por tanto es sospechosa cualquier petición así que no venga de un navegador, o que venga de un navegador desde una IP que no sea de un administrador.
+
+Pasos:
+
+1. En el registro de accesos, filtrar `GET /api/v1/pedidos` con `zonaId=` o `busqueda=` y agrupar por agente e IP. Con el formato habitual de Nginx:
+
+   ```bash
+   grep -E '"GET /api/v1/pedidos\?[^" ]*(zonaId|busqueda)=' access.log \
+     | awk -F'"' '{split($1, a, " "); print a[1] " | " $6}' | sort | uniq -c | sort -rn
+   ```
+
+   Los agentes que empiezan por `Dart/` (las apps), `curl`, `python`, `okhttp` o `PostmanRuntime` no deberían aparecer. También conviene mirar `GET /api/v1/pedidos/<id>` repetidos desde una misma IP con ids distintos en poco tiempo.
+2. Para saber de quién es una IP, cruzarla con las sesiones (consulta de solo lectura en producción):
+
+   ```sql
+   select u.rol, u.id, t."direccionIp", split_part(t."userAgent", '/', 1) as agente,
+          count(*) as sesiones, min(t."creadoEn") as primera, max(t."creadoEn") as ultima
+   from tokens_refresco t join usuarios u on u.id = t."usuarioId"
+   where u.rol in ('REPARTIDOR', 'CLIENTE')
+   group by 1, 2, 3, 4 order by sesiones desc;
+   ```
+
+   Una sesión de repartidor cuyo agente no sea `Dart` (la app) ya es una señal por sí sola.
+3. Comprobar si en producción existe alguna cuenta `CLIENTE`: `select id, estado, "creadoEn", "ultimoIngresoEn" from usuarios where rol = 'CLIENTE';`. Si aparece alguna, no la creó ninguna app.
+
+Si no se conserva el registro de accesos, los pasos 2 y 3 son lo único comprobable, y solo dan indicios.
 
 ---
 
@@ -1047,7 +1087,7 @@ Siguen abiertas:
 |---|---|
 | R4 | La prueba con push real y la alarma en un teléfono queda para después del despliegue (decidido el 9 dic): no se envía ningún push desde este entorno |
 | W1 | Para activarlo faltan los prerrequisitos de Meta (número nuevo, token, *app secret*, plantillas aprobadas) y tu autorización para la prueba real con el número de prueba y tu número personal (ver «Para activarlo» en la sección W1) |
-| S1 | Si se quita el rol `CLIENTE` del registro público, y revisar los registros de acceso de producción (ver sección S1) |
+| S1 | Revisar los registros de acceso de producción (pasos en la sección S1; no me conecto a producción). El rol `CLIENTE` ya no se puede registrar: si prefieres conservarlo, se revierte ese commit |
 
 ---
 

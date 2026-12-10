@@ -1,12 +1,12 @@
 """Comprobación del alcance de `GET /pedidos` y `GET /pedidos/:id` contra el
 backend local: nadie ve pedidos que no le corresponden, use los filtros que use.
 
-Qué comprueba (solo lee, salvo una cuenta CLIENTE que crea y borra al final):
+Qué comprueba (solo lee, salvo una cuenta CLIENTE inventada que crea y borra al final):
   - Repartidor: con `zonaId`, con `busqueda` y con ambos, todo lo que recibe
     está asignado a él (recogida o entrega).
   - Vendedor: con los mismos filtros, todo lo que recibe es suyo.
-  - Cuenta con rol CLIENTE (se registra sola por el endpoint público): el
-    listado sale vacío y el detalle de un pedido cualquiera responde 403.
+  - Rol CLIENTE: el registro público lo rechaza (400), y una cuenta con ese
+    rol creada en la base local recibe el listado vacío y 403 en el detalle.
   - Admin: `zonaId` devuelve lo mismo que la base, y `zonaId` + `busqueda`
     exigen las dos condiciones.
 
@@ -156,7 +156,8 @@ def main():
     print(f"Vendedor de prueba: pedidos ajenos recibidos: {ajenos_vendedor}")
     comprobar(ajenos_vendedor == 0, f"vendedor: {ajenos_vendedor} pedidos ajenos")
 
-    # ── Rol CLIENTE (cualquiera puede registrarse así) ────────────────────
+    # ── Rol CLIENTE ───────────────────────────────────────────────────────
+    # El registro público ya no lo admite.
     sufijo = random.randint(100000, 999999)
     correo = f"cliente.alcance.{sufijo}@example.com"
     estado, cuerpo = pedir(
@@ -170,21 +171,31 @@ def main():
             "rol": "CLIENTE",
         },
     )
+    print(f"Registro público con rol CLIENTE: {estado}")
+    comprobar(estado == 400, f"registro CLIENTE: {estado}, se esperaba 400")
     try:
-        comprobar(estado == 201, f"registro CLIENTE: {estado}")
-        if estado == 201:
-            cliente = cuerpo["tokenAcceso"]
-            estado_lista, datos, total = listar(cliente)
-            un_pedido = consultar("select id from pedidos limit 1")[0][0]
-            estado_detalle, _ = pedir("GET", f"/pedidos/{un_pedido}", cliente)
-            estado_eventos, _ = pedir("GET", f"/pedidos/{un_pedido}/eventos", cliente)
-            print(
-                f"Cuenta CLIENTE recién registrada: listado {estado_lista} con {total} pedidos; "
-                f"detalle de un pedido cualquiera: {estado_detalle}; sus eventos: {estado_eventos}"
-            )
-            comprobar(estado_eventos == 403, f"CLIENTE: los eventos dieron {estado_eventos}, se esperaba 403")
-            comprobar(total == 0 and not datos, f"CLIENTE: el listado devolvió {total} pedidos")
-            comprobar(estado_detalle == 403, f"CLIENTE: el detalle dio {estado_detalle}, se esperaba 403")
+        # El rol sigue existiendo en la base. Se crea una cuenta inventada con
+        # ese rol directamente en la base local (con la contraseña de las
+        # cuentas de prueba) para comprobar que no alcanza ningún pedido.
+        consultar(
+            'insert into usuarios (id, email, "hashContrasena", "nombreCompleto", rol, estado, '
+            '"registroCompleto", "correoVerificadoEn", "actualizadoEn") '
+            f"select gen_random_uuid()::text, '{correo}', \"hashContrasena\", 'Cliente Alcance Prueba', "
+            "'CLIENTE', 'ACTIVO', true, now(), now() from usuarios "
+            "where email = 'vendedor.prueba@example.com' returning 1"
+        )
+        cliente = sesion(correo)
+        estado_lista, datos, total = listar(cliente)
+        un_pedido = consultar("select id from pedidos limit 1")[0][0]
+        estado_detalle, _ = pedir("GET", f"/pedidos/{un_pedido}", cliente)
+        estado_eventos, _ = pedir("GET", f"/pedidos/{un_pedido}/eventos", cliente)
+        print(
+            f"Cuenta con rol CLIENTE: listado {estado_lista} con {total} pedidos; "
+            f"detalle de un pedido cualquiera: {estado_detalle}; sus eventos: {estado_eventos}"
+        )
+        comprobar(estado_eventos == 403, f"CLIENTE: los eventos dieron {estado_eventos}, se esperaba 403")
+        comprobar(total == 0 and not datos, f"CLIENTE: el listado devolvió {total} pedidos")
+        comprobar(estado_detalle == 403, f"CLIENTE: el detalle dio {estado_detalle}, se esperaba 403")
     finally:
         consultar(f"delete from usuarios where email = '{correo}' returning 1")
 

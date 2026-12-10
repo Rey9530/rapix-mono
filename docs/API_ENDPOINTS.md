@@ -32,7 +32,7 @@
 ## 🔐 Autenticación
 
 ### `POST /autenticacion/registrar`
-Registra un nuevo usuario (vendedor/cliente). Los repartidores y admins los crea un administrador.
+Registra un nuevo vendedor. `rol` solo admite `VENDEDOR` (cualquier otro valor responde `400`); los repartidores y admins los crea un administrador. El rol `CLIENTE` existe en el modelo, pero no se puede registrar: no tiene ninguna función en las apps.
 
 **Request**:
 ```json
