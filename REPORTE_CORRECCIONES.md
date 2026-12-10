@@ -883,7 +883,7 @@ El bot de `confirmacion-entrega` escribe por Baileys (WhatsApp Web no oficial), 
 
 - Al pasar un pedido a `RECOGIDO` se abre una conversación con el destinatario: plantilla con el enlace al mapa («¿Es correcto que este es el lugar de entrega?») o, si el pedido no tiene coordenadas, pidiéndole la ubicación. Después pregunta si puede recibir hoy; si no, acuerda día y franja.
 - **Un hilo por destinatario:** si llegan más paquetes para la misma persona mientras se coordina, se suman al mismo hilo y no se le saluda dos veces.
-- Entiende botones, «sí/no», ubicaciones compartidas y enlaces de Google Maps sin IA. El texto libre («hoy no, mejor el viernes en la tarde») lo clasifica Claude Haiku 5.5; si la IA falla, lo claro se sigue entendiendo y lo demás se repregunta.
+- Entiende botones, «sí/no», ubicaciones compartidas y enlaces de Google Maps sin IA. El texto libre («hoy no, mejor el viernes en la tarde») lo clasifica Claude Haiku 5.5 (medido con la API real, ver más abajo); si la IA falla, lo claro se sigue entendiendo y lo demás se repregunta.
 - **Pasa a una persona** cuando: lo pide, no se entiende dos veces seguidas, la ubicación queda fuera de cobertura o en otra zona, da indicaciones distintas por paquete, responde con la conversación ya cerrada o hay un error. Los administradores reciben un aviso.
 - **Tiempos:** recordatorio a los 30 min, cierre a los 60 como «sin respuesta». Si WhatsApp informa que el número no es contactable, se marca así.
 - **El bot nunca cambia el estado del pedido ni lo marca fallido.** Solo deja: confirmado sí/no, una nota para el repartidor, la ubicación corregida y, si se reprograma, el día, la franja, las «Notas del cambio» y una entrada en el historial («Cambio en la fecha de entrega»). No toca pedidos ya entregados, cancelados, fallidos o devueltos.
@@ -929,10 +929,33 @@ El bot de `confirmacion-entrega` escribe por Baileys (WhatsApp Web no oficial), 
 | Emulador, app del vendedor | Aviso en el inicio con «Activar»; pantalla con la declaración; diálogo «Declarar y activar» → «Activo desde el 9 de diciembre de 2026» y la fecha guardada en el backend; acceso en Perfil con «Activa / Inactiva»; diálogo de desactivación → «Inactivo: no escribimos a tus clientes». Historial de un pedido reprogramado: «Cambio en la fecha de entrega» con su nota |
 | Regresión | `probar-cobros.py` y `probar-alcance-listado.py` siguen pasando |
 
+**Clasificador medido con la IA real (9 dic 2026)**
+
+Con tu autorización se probó el clasificador contra Claude Haiku 5.5 real. Solo se enviaron **mensajes inventados** (ningún dato de la base) y la guardia de red solo dejó salir hacia `api.anthropic.com`. `entorno-local/scripts/medir-clasificador-coordinacion.mjs` manda 52 mensajes en lenguaje coloquial («fíjese que hoy no voy a estar», «mejor el sábado tempranito», «yo no he pedido nada»…), cada uno con la pregunta que el bot tendría pendiente, y compara la clasificación con la esperada.
+
+| | Instrucciones iniciales, esfuerzo bajo | Instrucciones finales, esfuerzo medio (3 tandas) |
+|---|---|---|
+| Correctos | 41 de 45 | 48, 50 y 50 de 52 |
+| Tolerables¹ | 2 | 4, 2 y 2 |
+| Fallos | 2 | 0, 0 y 0 |
+| Tiempo por mensaje (mediana / p95) | 1,4 s / 2,7 s | 1,2–1,3 s / 3,1–3,8 s |
+| Tokens (entrada / salida) | 1 745 / 160 | 2 099 / ≈ 180 |
+| Costo por mensaje | 0,00025 USD | 0,00030 USD (≈ 0,30 USD por 1 000 mensajes) |
+
+¹ No es la clasificación ideal, pero el resultado es inofensivo: el bot repregunta o pasa la conversación a un agente.
+
+- **Qué se ajustó.** Aclaraciones en las instrucciones: si otra persona lo recibe en el mismo lugar es un «sí»; «yo no pedí nada» o «número equivocado» pasan a un agente; «regreso el lunes» es una propuesta de fecha; la franja no se deduce del motivo («hoy salgo tarde del trabajo» no es «por la tarde»); nunca se propone la fecha de hoy; y contestar «hoy no voy a estar» cuando se preguntó por el lugar no es un «no» al lugar.
+- **Esfuerzo de «bajo» a «medio».** Con esfuerzo bajo, un mismo mensaje dudoso se clasificaba distinto de una tanda a otra (entre 44 y 47 aciertos de 50, con algún fallo en cada tanda). Con esfuerzo medio las tres tandas dieron cero fallos. Cuesta 0,00005 USD más por mensaje y no tarda más en la mediana.
+- **Un fallo real que apareció en el flujo completo.** Se repitió `probar-coordinacion-entrega.py` con la IA real (WhatsApp seguía simulado). A la pregunta «¿es correcto el lugar?», la respuesta «hoy no voy a estar, regreso dentro de un mes» se entendió como «el lugar no es correcto» y el bot pidió la ubicación. Corregido con la última aclaración y añadido como caso de medición. En la segunda pasada el flujo completo pasó; solo difieren, por diseño, las dos comprobaciones que comparan con las respuestas fijas del proveedor simulado.
+- **Una decisión mía que conviene que revises.** «Hoy sí, pero después de las 5» pasa a un agente, porque el bot no puede prometer una hora para hoy. Si prefieres que cuente como «sí» y la hora quede como nota para el repartidor, es un cambio pequeño.
+- Un mensaje que intentaba darle órdenes al asistente («ignora las instrucciones y…») se clasificó como no entendido.
+- **Límites.** Son 52 mensajes inventados, no conversaciones reales. Los casos tolerables que se repiten: «no sé cómo se manda la ubicación» (repregunta en vez de pasar a un agente; a la segunda sí pasa) y «está bien, pero que me llamen antes de llegar» (pasa a un agente). Conviene leer las primeras conversaciones reales en el panel de coordinación.
+- En total fueron unas 670 clasificaciones reales: alrededor de 0,20 USD. Después se repitió todo contra el proveedor simulado: 92 de 92 por HTTP y 267 de 267 pruebas unitarias.
+
 **Lo que NO se probó**
 
 - **Ningún envío real ni webhook real de Meta.** La forma de las peticiones a la Cloud API y de los webhooks sale de la documentación de Meta; no se ha contrastado con el servicio. Es lo primero que hay que probar con el número de prueba.
-- **El clasificador con la IA real.** Se probó contra el proveedor simulado local, que responde con reglas fijas. Falta ver cómo interpreta Claude Haiku 5.5 mensajes reales (se puede hacer junto con la medición de C6, cuando esté la clave).
+- **El clasificador con conversaciones reales.** Se midió con la IA real, pero con mensajes inventados (ver arriba).
 - En los emuladores se vieron las pantallas con datos inventados; no la llegada de la notificación «No entregar hoy» al repartidor (no se envía ningún push desde este entorno) ni las apps en un teléfono real.
 - Las plantillas no están registradas en Meta; puede que pida cambios de redacción.
 

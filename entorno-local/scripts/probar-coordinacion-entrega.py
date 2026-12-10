@@ -600,8 +600,8 @@ def main():
         reales = sql(f"""select count(*) from coordinacion_entrega_mensajes where "waId" is not null and direccion = 'SALIENTE' and "waId" not like 'simulado.%'""")[0][0]
         comprobar("ningún mensaje saliente tiene identificador real de WhatsApp", reales == "0", reales)
         comprobar("la guardia de red no registró intentos de salida nuevos", bloqueos_de_red() == bloqueos_antes, f"{bloqueos_antes} → {bloqueos_de_red()}")
-        comprobar("la IA simulada recibió clasificaciones con el modelo Haiku y esfuerzo bajo",
-                  estado_ia["clasificaciones"] >= 4 and estado_ia["ultima"]["modelo"] == "claude-haiku-5-5" and estado_ia["ultima"]["esfuerzo"] == "low", str(estado_ia))
+        comprobar("la IA simulada recibió clasificaciones con el modelo Haiku y esfuerzo medio",
+                  estado_ia["clasificaciones"] >= 4 and estado_ia["ultima"]["modelo"] == "claude-haiku-5-5" and estado_ia["ultima"]["esfuerzo"] == "medium", str(estado_ia))
     finally:
         escenario_ia("impresa")
         if conservar:

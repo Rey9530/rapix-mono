@@ -82,7 +82,7 @@ Ver [`docs/API_ENDPOINTS.md`](../../../../docs/API_ENDPOINTS.md), sección «Coo
 | `COORDINACION_ENTREGA_CANAL` | `baileys` | `baileys` \| `cloud-api` \| `apagado` |
 | `COORDINACION_ENTREGA_RECORDATORIO_MINUTOS` | `30` | Minutos sin respuesta hasta el recordatorio |
 | `COORDINACION_ENTREGA_CIERRE_MINUTOS` | `60` | Minutos sin respuesta hasta cerrar |
-| `ANTHROPIC_MODELO_COORDINACION` | `claude-haiku-5-5` | Modelo del clasificador |
+| `ANTHROPIC_MODELO_COORDINACION` | `claude-haiku-5-5` | Modelo del clasificador (esfuerzo `medium`; con `low` las respuestas dudosas variaban de una llamada a otra) |
 | `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_API_VERSION` | — | Credenciales y versión de la Cloud API |
 | `WHATSAPP_APP_SECRET` | — | Firma del webhook |
 | `WHATSAPP_WEBHOOK_VERIFY_TOKEN` | — | Verificación del webhook |
@@ -102,6 +102,7 @@ Ver [`docs/API_ENDPOINTS.md`](../../../../docs/API_ENDPOINTS.md), sección «Coo
 - Unitarias: `yarn test coordinacion-entrega` (máquina, fechas, interpretación, webhook).
 - De extremo a extremo, por HTTP y con webhooks simulados y firmados: `entorno-local/scripts/probar-coordinacion-entrega.py` (crea datos inventados y los borra).
 - Admin: `entorno-local/scripts/admin-coordinacion.mjs`.
+- Clasificador contra la API real de Claude, solo con mensajes inventados: `node entorno-local/scripts/medir-clasificador-coordinacion.mjs` (lee la clave de `backend/.env`, no necesita el backend y solo deja salir hacia `api.anthropic.com`). Requiere autorización del responsable: cada tanda son 52 llamadas reales (≈ 0,02 USD). Resultados del 9 dic en `REPORTE_CORRECCIONES.md`, sección W1.
 
 No se ha enviado ningún mensaje real a Meta: todo lo anterior corre en `dry-run`.
 
