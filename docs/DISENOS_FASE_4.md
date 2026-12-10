@@ -62,7 +62,7 @@ Lo único que suena en iOS con el teléfono en silencio son las *critical alerts
 
 ## C6 – «Escanear viñeta» en la app del cliente
 
-> **Estado:** implementado el 9 dic 2026 con el proveedor simulado en local. Falta la medición con la API real (costo, tiempo y acierto con las fotos de viñetas). Resultado, pruebas y pendientes en `REPORTE_CORRECCIONES.md`, sección C6.
+> **Estado:** implementado el 9 dic 2026 con el proveedor simulado en local y medido ese mismo día con la API real sobre 21 viñetas manuscritas: Sonnet 5.5 ≈ 0,008 USD y 2,4 s por escaneo, sin teléfonos ni montos equivocados; Haiku 5.5 ≈ 0,0006 USD y 4,2 s, con 4 de 21 teléfonos mal. Se mantiene Sonnet 5.5. Resultado, pruebas y pendientes en `REPORTE_CORRECCIONES.md`, sección C6.
 
 ### Flujo
 

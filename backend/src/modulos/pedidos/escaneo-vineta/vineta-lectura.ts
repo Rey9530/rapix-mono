@@ -47,7 +47,7 @@ Qué extraer:
 - direccion: dirección de entrega completa, incluyendo colonia, municipio, departamento y puntos de referencia si aparecen. Nunca la dirección del remitente.
 - urlMapas: solo si en la viñeta hay un enlace de Google Maps escrito (por ejemplo maps.app.goo.gl/...). Los códigos QR no cuentan.
 - montoACobrar: la cantidad que se le debe cobrar a quien recibe (suele decir «cobrar», «a cobrar», «total», «COD» o «contra entrega»), solo el número. Déjalo vacío si dice que ya está pagado o si no hay ningún monto.
-- notas: indicaciones útiles para entregar (horario, a quién preguntar, señas de la casa, otro teléfono) y qué contiene el paquete si lo dice.
+- notas: indicaciones útiles para entregar (día u horario, a quién preguntar, señas de la casa, otro teléfono) y qué contiene el paquete si lo dice. No pongas aquí el nombre del vendedor ni el de la empresa de envíos, códigos internos, ni el desglose de precio y envío.
 
 Reglas:
 - Copia lo que está escrito. No inventes, no completes y no corrijas datos que no se ven; si un dato no aparece, deja su valor vacío.

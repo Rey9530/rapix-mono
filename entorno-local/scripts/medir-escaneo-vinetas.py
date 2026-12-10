@@ -38,7 +38,9 @@ LOG_BACKEND = RAIZ / 'entorno-local' / 'generado' / 'logs' / 'backend.log'
 PRECIOS = {'claude-sonnet-5-5': (2.00, 10.00), 'claude-haiku-5-5': (0.10, 0.50)}
 CAMPOS = ['nombreCliente', 'telefonoCliente', 'direccionDestino', 'urlMapasDestino',
           'montoContraEntrega', 'notasDestino']
-PATRON_LOG = re.compile(r'Viñeta leída .*modelo=(\S+) ms=(\d+) tokensEntrada=(\d+) tokensSalida=(\d+)')
+# Sin el texto «Viñeta leída»: el registro que escribe PowerShell lo guarda con
+# las tildes cambiadas y no coincidiría.
+PATRON_LOG = re.compile(r'usuario=\S+ modelo=(\S+) ms=(\d+) tokensEntrada=(\d+) tokensSalida=(\d+)')
 PAUSA_S = 6.5  # el límite es de 10 escaneos por minuto
 
 sys.stdout.reconfigure(encoding='utf-8')

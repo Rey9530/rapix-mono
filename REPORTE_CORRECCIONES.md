@@ -20,7 +20,7 @@ Rama: `feat/correcciones-dic-2026` (sin push, un commit por ítem). Todo se prob
 | C4 – Múltiples locales | Mejora | ✅ Completado (ver notas de despliegue y puntos impactados) |
 | C5 – Aviso de cuenta bancaria | Mejora | ✅ Completado |
 | R4 – «Voy en camino» / «Ya llegué» | Nueva | ✅ Hecho. Falta solo la prueba con push real (requiere tu autorización) |
-| C6 – Escanear viñeta | Nueva | ✅ Implementado y probado con proveedor simulado. Falta medir costo, tiempo y acierto con la API real (requiere tu clave) |
+| C6 – Escanear viñeta | Nueva | ✅ Implementado, probado con proveedor simulado y medido con la API real el 9 dic (Sonnet 5.5: ≈ 0,008 USD y 2,4 s por escaneo) |
 | W1 – Coordinación por WhatsApp Cloud API | Nueva | ✅ Implementado y probado en modo simulado (backend, admin y las dos apps). Apagado por defecto. Faltan los prerrequisitos de Meta y la prueba con envíos reales |
 | S1 – Fuga de pedidos ajenos en `GET /pedidos` | Seguridad (hallazgo; corrección aprobada el 9 dic) | ✅ Completado |
 
@@ -791,17 +791,45 @@ Todo contra `entorno-local/scripts/anthropic-simulado.mjs`, un servidor en `127.
 
 Capturas (fuera de git): `entorno-local/generado/capturas/c6-01-tarjeta-escanear-s.jpg`, `c6-02`…`c6-04` (tutorial), `c6-07`…`c6-09` (autollenado), `c6-11-tiempo-agotado-s.jpg`, `c6-13-ilegible-s.jpg`, `c6-14-impresa-s.jpg`, `c6-15-confirmacion-s.jpg`. Todas con datos inventados.
 
+**Medición con la API real (9 dic 2026)**
+
+Hecha con las 21 fotos de la carpeta `fotos/` (envío a Anthropic autorizado el 9 dic), con el backend arrancado con `-ConAnthropic` y `entorno-local/scripts/medir-escaneo-vinetas.py`. Las 21 son viñetas **escritas a mano**, todas del mismo formato (etiqueta de encomienda con vendedor, cliente, destino, teléfono, día, precio, envío y total) y, por lo que se ve, de la misma letra, en fotos de 720 × 1280 px. Lo leído se quedó en `entorno-local/generado/` (fuera de git); aquí solo hay conteos.
+
+| | Sonnet 5.5 | Haiku 5.5 |
+|---|---|---|
+| Fotos leídas | 21 de 21 | 21 de 21 |
+| Tiempo de respuesta (mediana / máximo) | 2,4 s / 2,6 s | 4,2 s / 5,7 s |
+| Tokens por escaneo (entrada / salida) | 2 998 / 185 | 2 948 / 692 |
+| Costo por escaneo | 0,0078 USD (≈ 7,8 USD por 1 000) | 0,0006 USD (≈ 0,64 USD por 1 000) |
+| Monto a cobrar correcto | 21 de 21 | 21 de 21 |
+| Teléfono correcto | 21 de 21 ¹ | 17 de 21 (3 con un dígito cambiado, 1 sin leer) |
+| Destino correcto | 21 de 21 ² | 20 de 21 |
+| Nombre correcto | 18 de 21 ³ | 17 de 21 ³ |
+
+¹ En 2 fotos un icono impreso en la etiqueta tapa parte del primer dígito: la lectura concuerda con lo que se ve, pero no se puede confirmar a simple vista.
+² En la primera tanda, antes del ajuste de instrucciones, Sonnet cambió una letra de un destino (20 de 21); en la segunda lo leyó bien.
+³ Hay 3 nombres de letra dudosa que tampoco se leen con seguridad a simple vista; no se cuentan como correctos en ninguno de los dos. Haiku, además, cambió una letra en otro nombre.
+
+Los datos de Sonnet son los de la segunda tanda, con las instrucciones definitivas; los de Haiku, de una tanda con las instrucciones iniciales.
+
+- **Se mantiene Sonnet 5.5** (ya era el valor por defecto; no cambia nada). Haiku cuesta doce veces menos, pero falló 4 de 21 teléfonos, que es el dato más delicado —con W1, un teléfono equivocado significa escribirle a un desconocido—, y además tardó más. A 1 000 escaneos al mes la diferencia es de unos 7 USD.
+- **Costo y tiempo salieron mejor que la estimación del diseño** (0,01–0,02 USD y 3–8 s).
+- **La confianza funciona como se buscaba.** De los 84 datos principales (nombre, teléfono, destino y monto de las 21 fotos), Sonnet marcó 30 como claros y los 30 eran correctos; todos los dudosos quedaron en «Revisa este dato». La contrapartida: con letra manuscrita pide revisar el nombre y el teléfono casi siempre (18 y 19 de 21), aunque estén bien.
+- **Un ajuste de instrucciones.** En la primera tanda las notas se llenaban con el nombre del vendedor, el código de la encomienda y el desglose de precio y envío (21 de 21). Se añadió una frase para excluirlos: en la segunda tanda las notas traen solo el día de entrega (21 de 21) y el resto de datos no empeoró. No hizo falta más.
+- **Lo que esta viñeta no trae.** En este formato el «destino» es solo el municipio. El escaneo llena nombre, teléfono, monto y municipio; la dirección exacta hay que completarla a mano o pedírsela al destinatario (lo que hace W1). Ninguna traía enlace de Maps y el campo quedó vacío en las 21, como debe ser.
+- **La compresión no fue un problema:** las fotos medían 720 px de ancho, menos que el tope de 1 600 px de la app, y se leyeron.
+- En total fueron 69 lecturas reales (dos tandas de Sonnet, una de Haiku y 6 de comprobación): unos 0,40 USD. Las pruebas automáticas se repitieron después contra el proveedor simulado: 48 de 48 por HTTP y 267 de 267 unitarias.
+
 **Pendiente / límites (importante)**
 
-- **Medición con la API real: no hecha.** Faltan tres datos que el encargo pide: costo por escaneo, tiempo de respuesta y acierto con viñetas reales, sobre todo manuscritas. Lo único que hay son las estimaciones del diseño (≈ 0,01–0,02 USD y 3–8 s por escaneo con Sonnet 5.5), sin comprobar. Para medir necesito que pongas la clave en `F:\rapix-dic\backend\.env` (`ANTHROPIC_API_KEY=…`, con `ANTHROPIC_BASE_URL=` vacío); no la pegues en el chat. Con eso arranco el backend con `-ConAnthropic` y corro `entorno-local/scripts/medir-escaneo-vinetas.py` sobre tu carpeta `fotos/`, primero con Sonnet 5.5 y luego con Haiku 5.5, para decidir el modelo con datos.
-- **Las fotos de `fotos/` saldrían hacia Anthropic** al medir (es lo único que sale; ningún dato de la copia de la base). El diseño decía «solo viñetas inventadas»: si las tuyas son reales, dímelo y decides si se usan. El script imprime solo números y nada de lo leído entra en git ni en este reporte.
-- **Las instrucciones al modelo no se han ajustado con viñetas reales.** Es esperable tener que afinarlas tras la primera medición.
+- **Falta medir otros formatos.** Las 21 fotos eran del mismo tipo (ver «Medición con la API real»): no hubo viñetas impresas, con dirección completa ni con enlace de Maps reales. Esos casos solo están probados con el proveedor simulado.
+- **El «acierto» lo valoré yo** comparando cada lectura con su foto; nadie del negocio lo ha confirmado.
+- La clave real sigue en `F:\rapix-dic\backend\.env`, pero el backend local volvió a apuntar al proveedor simulado (`ANTHROPIC_BASE_URL=http://127.0.0.1:53111`) y sin `-ConAnthropic` la guardia de red bloquea `api.anthropic.com`. Para repetir una medición: vaciar `ANTHROPIC_BASE_URL` y arrancar con `-ConAnthropic`.
 - **Privacidad:** en producción, la foto de cada viñeta (con datos del destinatario) se envía a Anthropic para leerla. Nuestro servidor no la guarda. Conviene reflejarlo en la política de privacidad.
 - La llamada a la IA no es un envío a personas y no pasa por `MODO_SALIENTE`; en el entorno local la frena la guardia de red salvo que se arranque con `-ConAnthropic`.
 - Si Android cierra la app mientras la cámara está abierta (poca memoria), se pierde lo escrito en el formulario. Ya pasaba con la foto del paquete; aquí no se añadió un borrador como el de R1.
 - Si Redis no responde, el límite de uso no se aplica (se prefirió no bloquear el escaneo).
 - **iOS sin probar** (no hay entorno). `ios/Runner/Info.plist` no declara los permisos de cámara ni de fotos, así que en iOS fallaría al abrir la cámara, igual que la foto del paquete hoy.
-- La compresión de la foto (1600 px) puede quedarse corta para letra muy pequeña; se verá en la medición.
 
 **Notas de despliegue**
 
@@ -974,7 +1002,6 @@ El vendedor no estaba afectado (su restricción no usa alternativas). En el admi
 | C2 | Si se quiere añadir el código de seguimiento al final de los avisos al vendedor |
 | C4 | Si el mapa de cobertura del admin debe mostrar todos los locales |
 | R4 | La prueba con push real y la alarma en un teléfono queda para después del despliegue (decidido el 9 dic): no se envía ningún push desde este entorno |
-| C6 | El envío de las 21 fotos de `fotos/` a Anthropic quedó autorizado el 9 dic. Falta poner `ANTHROPIC_API_KEY` en `F:\rapix-dic\backend\.env` para medir costo, tiempo y acierto (Sonnet 5.5 frente a Haiku 5.5) |
 | W1 | Para activarlo faltan los prerrequisitos de Meta (número nuevo, token, *app secret*, plantillas aprobadas) y tu autorización para la prueba real con el número de prueba y tu número personal (ver «Para activarlo» en la sección W1) |
 | S1 | Si se quita el rol `CLIENTE` del registro público, y revisar los registros de acceso de producción (ver sección S1) |
 | Hallazgo | Si se corrige ahora el botón «atrás» de la app del vendedor en Android 16 (ver «Hallazgos fuera de alcance») |
