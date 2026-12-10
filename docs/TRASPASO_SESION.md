@@ -60,7 +60,8 @@ Avisos que ya existían y no son de estos cambios: `flutter analyze` de `app_cli
 |---|---|---|
 | 1 | **C6: medir costo, tiempo y acierto con la API real** (Sonnet 5.5 frente a Haiku 5.5). Procedimiento en la sección 6. El envío de las 21 fotos de `F:\delivery-system-docs\fotos\` a Anthropic **quedó autorizado el 9 dic** | Que el responsable ponga `ANTHROPIC_API_KEY` en `backend/.env` del worktree (al cerrar esta sesión seguía la clave simulada). No pedirle que la pegue en el chat ni imprimirla |
 | 2 | **W1: activarlo.** Pasos en «Para activarlo» de la sección W1 del reporte | Número nuevo, token, *app secret* y plantillas aprobadas en Meta; autorización expresa para la prueba real con el número de prueba de Meta y su número personal |
-| 3 | W1: ver las dos apps en emulador (solo tienen pruebas automáticas) y probar el clasificador con la IA real | Lo primero se puede hacer sin esperar a nadie; lo segundo, cuando esté la clave de Anthropic |
+| 3 | W1: probar el clasificador con la IA real (las dos apps ya se vieron en emulador) | La clave de Anthropic |
+| 3b | Botón «atrás» de la app del vendedor en Android 16: cierra la app tras cualquier diálogo (hallazgo fuera de alcance, en el reporte) | Decisión del responsable; arreglo probable en el manifiesto de Android |
 | 4 | R4: prueba de extremo a extremo con un push real y escuchar la alarma en un teléfono | **Decidido el 9 dic: queda para después del despliegue.** No se envía ningún push desde este entorno |
 | 5 | S1: revisar los registros de acceso de producción y decidir si se quita el rol `CLIENTE` del registro público | Decisión del responsable |
 | 6 | Decisiones menores de R2, C3, A1, C2 y C4 | Tabla «Decisiones pendientes» del reporte |
@@ -180,5 +181,5 @@ Notas técnicas de la API de Claude usadas en C6: `client.messages.parse` con `o
 1. Leer este archivo, la tabla «Estado» y «Decisiones pendientes» de `REPORTE_CORRECCIONES.md`.
 2. Comprobar si ya está la clave: `grep -c 'sk-ant' backend/.env` (solo el recuento). Si está: sección 6, actualizar el reporte y hacer su commit.
 3. Si el responsable trae las credenciales de Meta y autoriza la prueba real de W1: seguir «Para activarlo» del reporte, empezando por el número de prueba y la lista blanca.
-4. Sin esperar a nadie se puede: ver los cambios de W1 de las dos apps en los emuladores (sección 5) y anotar el resultado en el reporte.
+4. Sin su respuesta no queda nada más que avanzar.
 5. El push y la fusión de la rama los decide y hace el responsable.

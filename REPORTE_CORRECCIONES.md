@@ -875,13 +875,15 @@ El bot de `confirmacion-entrega` escribe por Baileys (WhatsApp Web no oficial), 
 | Admin: `ng build` | Compila sin errores ni avisos |
 | App del vendedor: `flutter test` / `flutter analyze` | 167 pruebas pasan (44 nuevas); las 9 incidencias de análisis que ya había |
 | App del repartidor: `flutter test` / `flutter analyze` | 169 pruebas pasan (70 nuevas); análisis sin incidencias. Los archivos generados del modelo se regeneraron con `build_runner` |
+| Emulador, app del repartidor (pedidos inventados, backend local) | «En curso»: sección «Reprogramados (2) — No se entregan hoy y no entran en la ruta», con la etiqueta «No entregar hoy · vie 11 dic». Detalle: aviso rojo «NO ENTREGAR HOY – Reprogramado para viernes 11 de diciembre por la tarde», «Notas del cambio» y «Nota para la entrega». Mapa: «2 reprogramados: no se entregan hoy y no entran en la ruta» |
+| Emulador, app del vendedor | Aviso en el inicio con «Activar»; pantalla con la declaración; diálogo «Declarar y activar» → «Activo desde el 9 de diciembre de 2026» y la fecha guardada en el backend; acceso en Perfil con «Activa / Inactiva»; diálogo de desactivación → «Inactivo: no escribimos a tus clientes». Historial de un pedido reprogramado: «Cambio en la fecha de entrega» con su nota |
 | Regresión | `probar-cobros.py` y `probar-alcance-listado.py` siguen pasando |
 
 **Lo que NO se probó**
 
 - **Ningún envío real ni webhook real de Meta.** La forma de las peticiones a la Cloud API y de los webhooks sale de la documentación de Meta; no se ha contrastado con el servicio. Es lo primero que hay que probar con el número de prueba.
 - **El clasificador con la IA real.** Se probó contra el proveedor simulado local, que responde con reglas fijas. Falta ver cómo interpreta Claude Haiku 5.5 mensajes reales (se puede hacer junto con la medición de C6, cuando esté la clave).
-- **Las dos apps en emulador.** Sus cambios están cubiertos por pruebas automáticas, no se vieron en pantalla.
+- En los emuladores se vieron las pantallas con datos inventados; no la llegada de la notificación «No entregar hoy» al repartidor (no se envía ningún push desde este entorno) ni las apps en un teléfono real.
 - Las plantillas no están registradas en Meta; puede que pida cambios de redacción.
 
 **Diferencias con el diseño y límites**
@@ -975,6 +977,7 @@ El vendedor no estaba afectado (su restricción no usa alternativas). En el admi
 | C6 | El envío de las 21 fotos de `fotos/` a Anthropic quedó autorizado el 9 dic. Falta poner `ANTHROPIC_API_KEY` en `F:\rapix-dic\backend\.env` para medir costo, tiempo y acierto (Sonnet 5.5 frente a Haiku 5.5) |
 | W1 | Para activarlo faltan los prerrequisitos de Meta (número nuevo, token, *app secret*, plantillas aprobadas) y tu autorización para la prueba real con el número de prueba y tu número personal (ver «Para activarlo» en la sección W1) |
 | S1 | Si se quita el rol `CLIENTE` del registro público, y revisar los registros de acceso de producción (ver sección S1) |
+| Hallazgo | Si se corrige ahora el botón «atrás» de la app del vendedor en Android 16 (ver «Hallazgos fuera de alcance») |
 
 ---
 
@@ -997,6 +1000,7 @@ Vistos mientras se trabajaba en los ítems. No se tocaron por no estar en el enc
 **Observados durante las pruebas, sin investigar a fondo**
 
 - App del repartidor: al iniciar sesión dos veces seguidas aparece a veces un error 401 pasajero.
+- **App del vendedor, Android 16: el botón «atrás» del sistema cierra la app después de cerrar cualquier diálogo.** Visto en el emulador (Android 16) al probar W1 y reproducido en una pantalla que no es de W1: Perfil → Datos bancarios → menú → Eliminar → Cancelar → «atrás» lleva a la pantalla de inicio del teléfono en vez de al Perfil. Sin diálogo de por medio, «atrás» funciona. La flecha de la app funciona siempre. Causa probable, no confirmada: el «atrás predictivo» que Android 16 activa por defecto, combinado con las pestañas de la app; en Android anteriores no debería ocurrir. Arreglo probable: `android:enableOnBackInvokedCallback="false"` en el manifiesto. No se tocó por afectar a toda la app; no se comprobó en la app del repartidor. Gravedad media.
 - App del cliente: la pantalla de seguimiento público por código falla al interpretar la respuesta del backend.
 - Admin: varias pantallas distintas del detalle de pedido muestran las fechas en formato estadounidense.
 - `docs/NOTIFICACIONES.md`: la columna «Cliente final» de la matriz describe el diseño original, no lo que hace el código.
