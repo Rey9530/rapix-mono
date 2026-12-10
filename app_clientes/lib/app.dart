@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'nucleo/enrutador/boton_atras_android.dart';
 import 'nucleo/enrutador/enrutador_app.dart';
 import 'nucleo/tema/proveedor_tema.dart';
 import 'nucleo/tema/tema_app.dart';
@@ -21,6 +22,8 @@ class AppClientes extends ConsumerWidget {
       themeMode: modoTema,
       debugShowCheckedModeBanner: false,
       routerConfig: enrutador,
+      // Android 16: sin esto, «atrás» cierra la app tras cualquier diálogo.
+      onNavigationNotification: avisarAtrasAAndroid(enrutador),
       // Por encima de todas las pantallas: la alerta «el repartidor ya llegó».
       builder: (context, child) =>
           AlertaLlegadaSuperpuesta(child: child ?? const SizedBox.shrink()),

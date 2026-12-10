@@ -1048,7 +1048,6 @@ Siguen abiertas:
 | R4 | La prueba con push real y la alarma en un teléfono queda para después del despliegue (decidido el 9 dic): no se envía ningún push desde este entorno |
 | W1 | Para activarlo faltan los prerrequisitos de Meta (número nuevo, token, *app secret*, plantillas aprobadas) y tu autorización para la prueba real con el número de prueba y tu número personal (ver «Para activarlo» en la sección W1) |
 | S1 | Si se quita el rol `CLIENTE` del registro público, y revisar los registros de acceso de producción (ver sección S1) |
-| Hallazgo | Si se corrige ahora el botón «atrás» de la app del vendedor en Android 16 (ver «Hallazgos fuera de alcance») |
 
 ---
 
@@ -1070,7 +1069,12 @@ Vistos mientras se trabajaba en los ítems. No se tocaron por no estar en el enc
 **Observados durante las pruebas, sin investigar a fondo**
 
 - App del repartidor: al iniciar sesión dos veces seguidas aparece a veces un error 401 pasajero.
-- **App del vendedor, Android 16: el botón «atrás» del sistema cierra la app después de cerrar cualquier diálogo.** Visto en el emulador (Android 16) al probar W1 y reproducido en una pantalla que no es de W1: Perfil → Datos bancarios → menú → Eliminar → Cancelar → «atrás» lleva a la pantalla de inicio del teléfono en vez de al Perfil. Sin diálogo de por medio, «atrás» funciona. La flecha de la app funciona siempre. Causa probable, no confirmada: el «atrás predictivo» que Android 16 activa por defecto, combinado con las pestañas de la app; en Android anteriores no debería ocurrir. Arreglo probable: `android:enableOnBackInvokedCallback="false"` en el manifiesto. No se tocó por afectar a toda la app; no se comprobó en la app del repartidor. Gravedad media.
+- **Android 16: el botón «atrás» del sistema cerraba la app después de cerrar cualquier diálogo. Corregido el 9 dic en las dos apps.**
+  - *Síntoma.* En la app del vendedor: Perfil → Datos bancarios → menú → Eliminar → Cancelar → «atrás» llevaba a la pantalla de inicio del teléfono en vez de al Perfil. Al revisarla, la app del repartidor hacía lo mismo, y ahí es más grave: en el detalle de una entrega, tras cancelar «Marcar como fallida», «atrás» sacaba al repartidor de la app.
+  - *Causa (confirmada con una prueba que la reproduce).* Las pantallas con barra de pestañas viven en un navegador interior y los diálogos se abren en el exterior. Al cerrar el diálogo, Flutter solo mira el navegador exterior, ve una sola ruta y le dice a Android «no tengo adónde volver». Desde Android 16, que activa el «atrás predictivo» por defecto, el sistema se queda con el gesto y manda la app al fondo. En versiones anteriores no ocurre.
+  - *Arreglo.* No se tocó el manifiesto (desactivar `enableOnBackInvokedCallback` habría quitado la animación de salida en toda la app y solo tapaba el fallo). En su lugar, cada app le pregunta también a su enrutador si hay una pantalla a la que volver: `boton_atras_android.dart`, conectado en `app.dart` con `onNavigationNotification`. En la pantalla raíz de una pestaña, «atrás» sigue saliendo de la app, como antes.
+  - *Cómo se probó.* Pruebas nuevas en las dos apps (4 en la del vendedor, 2 en la del repartidor) que fallan sin el arreglo y pasan con él. En los emuladores con Android 16, primero con la versión anterior (el fallo se reproduce) y luego con la corregida: tras cancelar el diálogo, «atrás» vuelve a la pantalla anterior; con el diálogo abierto, lo cierra; al volver a una pestaña que quedó en una pantalla interior, retrocede dentro de ella; en la raíz, sale de la app. En la app del repartidor el pedido usado (`DEL-2026-00019`) no cambió de estado. `flutter test`: 171 de 171 en cada app.
+  - *Lo que NO se probó.* Un teléfono real, el gesto de deslizar desde el borde (se usó el botón «atrás» por `adb`) y versiones de Android anteriores a la 16 (ahí el aviso que se corrige no cambia el comportamiento).
 - App del cliente: la pantalla de seguimiento público por código falla al interpretar la respuesta del backend.
 - Admin: varias pantallas distintas del detalle de pedido muestran las fechas en formato estadounidense.
 - `docs/NOTIFICACIONES.md`: la columna «Cliente final» de la matriz describe el diseño original, no lo que hace el código.

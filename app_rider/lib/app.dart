@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/proveedores_globales.dart';
+import 'core/router/boton_atras_android.dart';
 import 'core/router/enrutador_app.dart';
 import 'core/theme/tema_app.dart';
 import 'features/autenticacion/controlador_autenticacion.dart';
@@ -25,6 +26,8 @@ class AppRepartidor extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       theme: TemaApp.claro(),
       routerConfig: router,
+      // Android 16: sin esto, «atrás» cierra la app tras cualquier diálogo.
+      onNavigationNotification: avisarAtrasAAndroid(router),
     );
   }
 }
