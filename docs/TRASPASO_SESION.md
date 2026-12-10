@@ -1,8 +1,8 @@
 # Traspaso de sesión – Correcciones de diciembre 2026
 
-> Actualizado: 9 dic 2026 (noche) · Rama `feat/correcciones-dic-2026` · Worktree `F:\rapix-dic`
+> Actualizado: 9 dic 2026 (medianoche) · Rama `feat/correcciones-dic-2026` · Worktree `F:\rapix-dic`
 > Para quién: el agente (o la persona) que retome este trabajo sin haber visto la conversación anterior.
-> Resumen: los 11 ítems del encargo, los 2 añadidos y la corrección de seguridad S1 están implementados y confirmados; C6 ya está medido con la API real y las decisiones menores (R2, C3, A1, C2, C4) están cerradas. Falta lo que depende del responsable: los prerrequisitos de Meta y la prueba real de W1, la prueba de R4 con push real tras desplegar, y dos decisiones (S1 y el botón «atrás» en Android 16).
+> Resumen: los 11 ítems del encargo, los 2 añadidos y la corrección de seguridad S1 están implementados y confirmados; C6 ya está medido con la API real y las decisiones menores (R2, C3, A1, C2, C4) están cerradas. El clasificador de W1 ya está medido con la IA real, el botón «atrás» de Android 16 está corregido en las dos apps y el rol `CLIENTE` ya no se puede registrar. Falta lo que depende del responsable: los prerrequisitos de Meta y la prueba real de W1, la prueba de R4 con push real tras desplegar, y revisar los registros de acceso de producción (S1).
 
 Este documento dice **dónde quedó el trabajo y cómo seguir**. El detalle de cada ítem (causa raíz, cambios, pruebas, pendientes) está en [`REPORTE_CORRECCIONES.md`](../REPORTE_CORRECCIONES.md); los diseños de la fase 4, en [`DISENOS_FASE_4.md`](./DISENOS_FASE_4.md); el entorno local, en [`entorno-local/README.md`](../entorno-local/README.md).
 
@@ -47,10 +47,11 @@ Convenciones del proyecto (`CLAUDE.md` de la raíz): todo en español, identific
 | Diseños | R4, C6 y W1 | Escritos | `3797c15` |
 | R4 | «Voy en camino» / «Ya llegué» con alarma (nivel A + B, límites 30 min / 3 min, máx. 3) | Hecho; falta la prueba con push real | `7d9b74f` |
 | C6 | «Escanear viñeta» con IA | Hecho y **medido con la API real** el 9 dic (21 viñetas manuscritas). Se mantiene Sonnet 5.5 | `f8a3797` `8ba4938` |
-| S1 | Fuga de pedidos ajenos en `GET /pedidos` (hallazgo; corrección aprobada el 9 dic) | Hecho | `7db5b92` |
-| W1 | Coordinación de entrega por WhatsApp Cloud API (aprobado el 9 dic con lo propuesto) | Hecho y **probado solo en simulado**; apagado por defecto. Faltan prerrequisitos de Meta y la prueba real | `ec13397` |
+| S1 | Fuga de pedidos ajenos en `GET /pedidos` (hallazgo; corrección aprobada el 9 dic). El registro público ya no admite el rol `CLIENTE` | Hecho; falta revisar los registros de producción | `7db5b92` `1c42c8e` |
+| W1 | Coordinación de entrega por WhatsApp Cloud API (aprobado el 9 dic con lo propuesto) | Hecho; WhatsApp **probado solo en simulado**, clasificador medido con la IA real (9 dic, esfuerzo `medium`); apagado por defecto. Faltan prerrequisitos de Meta y la prueba real | `ec13397` `e7e37c0` |
+| Atrás | Android 16: «atrás» cerraba la app tras cerrar un diálogo, en las dos apps (hallazgo) | Hecho | `2433f4d` |
 
-Pruebas al cerrar la sesión: backend 267 de 267 (18 suites), `app_clientes` 167 de 167, `app_rider` 169 de 169; `probar-coordinacion-entrega.py` 92 de 92, `admin-coordinacion.mjs` 20 de 20, `probar-escaneo-vineta.py` 48 de 48, `probar-cobertura-locales.py` 17 de 17 y `admin-cobertura-locales.mjs` 9 de 9.
+Pruebas al cerrar la sesión: backend 267 de 267 (18 suites), `app_clientes` 171 de 171, `app_rider` 171 de 171; `probar-alcance-listado.py` correcto; `probar-coordinacion-entrega.py` 92 de 92, `admin-coordinacion.mjs` 20 de 20, `probar-escaneo-vineta.py` 48 de 48, `probar-cobertura-locales.py` 17 de 17 y `admin-cobertura-locales.mjs` 9 de 9.
 
 Avisos que ya existían y no son de estos cambios: `flutter analyze` de `app_clientes` da 9 avisos; ESLint marca errores en `backend/src/modulos/repartidores/repartidores.servicio.ts` (líneas 75–112).
 
@@ -60,10 +61,9 @@ Avisos que ya existían y no son de estos cambios: `flutter analyze` de `app_cli
 |---|---|---|
 | 1 | ~~C6: medir con la API real~~ **Hecho el 9 dic** (resultados en la sección C6 del reporte). Queda, si se quiere, medir otros formatos de viñeta: las 21 fotos eran manuscritas y del mismo tipo | Que el responsable aporte fotos de otros formatos y lo autorice |
 | 2 | **W1: activarlo.** Pasos en «Para activarlo» de la sección W1 del reporte | Número nuevo, token, *app secret* y plantillas aprobadas en Meta; autorización expresa para la prueba real con el número de prueba de Meta y su número personal |
-| 3 | W1: probar el clasificador con la IA real (las dos apps ya se vieron en emulador). La clave ya está en `backend/.env`, pero el responsable solo autorizó la medición de C6 | Autorización expresa: `probar-coordinacion-entrega.py` con la API real enviaría a Anthropic los mensajes de prueba (inventados), nada de la base |
-| 3b | Botón «atrás» de la app del vendedor en Android 16: cierra la app tras cualquier diálogo (hallazgo fuera de alcance, en el reporte) | Decisión del responsable; arreglo probable en el manifiesto de Android |
+| 3 | ~~W1: clasificador con la IA real~~ y ~~botón «atrás» en Android 16~~ **Hechos el 9 dic** (sección W1 y «Hallazgos fuera de alcance» del reporte). Revisar la decisión anotada allí: «hoy sí, pero a cierta hora» pasa a un agente | — |
 | 4 | R4: prueba de extremo a extremo con un push real y escuchar la alarma en un teléfono | **Decidido el 9 dic: queda para después del despliegue.** No se envía ningún push desde este entorno |
-| 5 | S1: revisar los registros de acceso de producción y decidir si se quita el rol `CLIENTE` del registro público | Decisión del responsable |
+| 5 | S1: revisar los registros de acceso de producción (pasos en la sección S1 del reporte). El rol `CLIENTE` ya se quitó del registro público (`1c42c8e`); si el responsable prefiere conservarlo, revertir ese commit | El responsable: desde aquí no hay conexión a producción |
 | 6 | ~~Decisiones menores de R2, C3, A1, C2 y C4~~ **Cerradas el 9 dic**: R2, pedir la ubicación por WhatsApp (W1); C3, se mantiene 1 día; A1 y C2, sin cambios; C4, mapa por local (hecho) | — |
 
 ## 5. Entorno: cómo levantarlo otra vez
@@ -154,6 +154,7 @@ Implementado en `ec13397`. Todo el detalle está en `backend/src/modulos/coordin
 - Módulo nuevo `coordinacion-entrega`, con **tablas propias** (no reutiliza las de `confirmacion-entrega`, que sigue intacto). Cuál de los dos atiende los pedidos lo decide `COORDINACION_ENTREGA_CANAL` (`baileys` por defecto; en el `.env` local está en `cloud-api`).
 - En local todo queda como `SIMULADO`: `MODO_SALIENTE=dry-run`, sin token ni número de Meta y `WHATSAPP_LISTA_BLANCA` vacía (el preflight falla si no lo está). **No cambiar nada de eso sin autorización expresa.**
 - Verificación: `python -I entorno-local/scripts/probar-coordinacion-entrega.py` (necesita el backend y el proveedor simulado de Anthropic; `--conservar` deja los datos inventados y `--limpiar` los borra) y `node entorno-local/scripts/admin-coordinacion.mjs` (necesita el admin en `:4300` y los datos conservados).
+- Clasificador con la IA real: `node entorno-local/scripts/medir-clasificador-coordinacion.mjs` (52 mensajes inventados, ≈ 0,02 USD por tanda; no necesita el backend; requiere autorización). El flujo completo con la IA real se hace como en C6: `ANTHROPIC_BASE_URL=` vacío, `arrancar-backend.ps1 -ConAnthropic` y `probar-coordinacion-entrega.py`; fallan por diseño las dos comprobaciones que comparan con las respuestas fijas del simulado. Al terminar, volver a poner la URL del simulado.
 - El proveedor simulado de Anthropic también responde al clasificador de W1, con reglas fijas (`clasificar()` en `anthropic-simulado.mjs`): una frase que no contemple se clasifica como «no entendido».
 - Para la prueba real hará falta el MCP de Meta o el panel de desarrolladores para registrar las plantillas (texto exacto en `guion.ts`) y configurar el webhook. Solo con el número de prueba de Meta y el número personal que dé el responsable, en `WHATSAPP_LISTA_BLANCA`.
 - Al detener `ng serve` desde una tarea en segundo plano puede quedar vivo el proceso `node` en el puerto 4300: comprobarlo con `netstat -ano | grep ":4300 "` y detener ese proceso.
@@ -174,12 +175,14 @@ Implementado en `ec13397`. Todo el detalle está en `backend/src/modulos/coordin
 | La alarma de R4 no sonaba en el emulador | Las notificaciones de la app estaban bloqueadas | `adb shell pm grant com.rapixapp android.permission.POST_NOTIFICATIONS`; la app ahora lo advierte |
 | El reintento de una subida tras renovar el token cerraba la sesión | Se reenviaba un `FormData` ya consumido | Corregido en las dos apps (`interceptor_error.dart`): clonar el formulario |
 
-Notas técnicas de la API de Claude usadas en C6: `client.messages.parse` con `output_config: { effort: 'low', format: zodOutputFormat(Esquema) }` y lectura de `parsed_output`; en Sonnet 5.5 el pensamiento adaptativo viene activo y no se envía el parámetro `thinking`. Antes de escribir código nuevo contra la API, consultar la documentación vigente en lugar de fiarse de la memoria.
+Botón «atrás» (Android 16): si aparece otra pantalla donde «atrás» saca de la app, mirar primero `boton_atras_android.dart` de esa app y su prueba; el fallo se reproduce en el emulador con `adb shell input keyevent KEYCODE_BACK` tras cerrar un diálogo.
+
+Notas técnicas de la API de Claude usadas en C6: `client.messages.parse` con `output_config: { effort: 'low', format: zodOutputFormat(Esquema) }` (el clasificador de W1 usa `effort: 'medium'`) y lectura de `parsed_output`; en Sonnet 5.5 el pensamiento adaptativo viene activo y no se envía el parámetro `thinking`. Antes de escribir código nuevo contra la API, consultar la documentación vigente en lugar de fiarse de la memoria.
 
 ## 9. Siguientes pasos, en orden
 
 1. Leer este archivo, la tabla «Estado» y «Decisiones pendientes» de `REPORTE_CORRECCIONES.md`.
-2. C6 y C4 ya están cerrados (9 dic). Antes de arrancar el backend, comprobar que `ANTHROPIC_BASE_URL` apunta al simulado (`grep -n '^ANTHROPIC_BASE_URL=' backend/.env`).
+2. C6, C4, el clasificador de W1, el botón «atrás» y el registro del rol `CLIENTE` ya están cerrados (9 dic). Antes de arrancar el backend, comprobar que `ANTHROPIC_BASE_URL` apunta al simulado (`grep -n '^ANTHROPIC_BASE_URL=' backend/.env`).
 3. Si el responsable trae las credenciales de Meta y autoriza la prueba real de W1: seguir «Para activarlo» del reporte, empezando por el número de prueba y la lista blanca.
 4. Sin su respuesta no queda nada más que avanzar.
 5. El push y la fusión de la rama los decide y hace el responsable.

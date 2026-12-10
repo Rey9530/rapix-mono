@@ -21,8 +21,9 @@ Rama: `feat/correcciones-dic-2026` (sin push, un commit por ítem). Todo se prob
 | C5 – Aviso de cuenta bancaria | Mejora | ✅ Completado |
 | R4 – «Voy en camino» / «Ya llegué» | Nueva | ✅ Hecho. Falta solo la prueba con push real (requiere tu autorización) |
 | C6 – Escanear viñeta | Nueva | ✅ Implementado, probado con proveedor simulado y medido con la API real el 9 dic (Sonnet 5.5: ≈ 0,008 USD y 2,4 s por escaneo) |
-| W1 – Coordinación por WhatsApp Cloud API | Nueva | ✅ Implementado y probado en modo simulado (backend, admin y las dos apps). Apagado por defecto. Faltan los prerrequisitos de Meta y la prueba con envíos reales |
-| S1 – Fuga de pedidos ajenos en `GET /pedidos` | Seguridad (hallazgo; corrección aprobada el 9 dic) | ✅ Completado |
+| W1 – Coordinación por WhatsApp Cloud API | Nueva | ✅ Implementado y probado en modo simulado (backend, admin y las dos apps); el clasificador, medido con la IA real el 9 dic. Apagado por defecto. Faltan los prerrequisitos de Meta y la prueba con envíos reales |
+| Botón «atrás» en Android 16 (cerraba la app tras un diálogo, en las dos apps) | Hallazgo | ✅ Corregido el 9 dic (ver «Hallazgos fuera de alcance») |
+| S1 – Fuga de pedidos ajenos en `GET /pedidos` | Seguridad (hallazgo; corrección aprobada el 9 dic) | ✅ Completado; el registro público ya no admite el rol `CLIENTE`. Falta que revises los registros de producción |
 
 ---
 
