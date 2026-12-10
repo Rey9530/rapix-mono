@@ -35,6 +35,10 @@ import {
   totalACobrarEntrega,
   totalACobrarRecogida,
 } from './cobros-pedido.js';
+import {
+  filtroListadoPedidos,
+  type AlcanceListadoPedidos,
+} from './filtro-listado-pedidos.js';
 import { ActualizarPedidoDto } from './dto/actualizar-pedido.dto.js';
 import { CancelarPedidoDto } from './dto/cancelar-pedido.dto.js';
 import { LocalesServicio } from '../locales/locales.servicio.js';
@@ -369,66 +373,10 @@ export class PedidosServicio {
     usuario: Usuario,
     filtros: FiltrosPedidoDto,
   ): Promise<RespuestaPaginada<Pedido>> {
-    const where: Prisma.PedidoWhereInput = {};
-
-    // Scoping por rol
-    if (usuario.rol === 'VENDEDOR') {
-      const v = await this.prisma.perfilVendedor.findUnique({
-        where: { usuarioId: usuario.id },
-      });
-      if (!v)
-        return RespuestaPaginada.de([], 0, filtros.pagina, filtros.limite);
-      where.vendedorId = v.id;
-    } else if (usuario.rol === 'REPARTIDOR') {
-      const r = await this.prisma.perfilRepartidor.findUnique({
-        where: { usuarioId: usuario.id },
-      });
-      if (!r)
-        return RespuestaPaginada.de([], 0, filtros.pagina, filtros.limite);
-      where.OR = [
-        { repartidorRecogidaId: r.id },
-        { repartidorEntregaId: r.id },
-      ];
-    }
-
-    if (filtros.estado) where.estado = filtros.estado;
-    if (filtros.zonaId) {
-      where.OR = [
-        ...(where.OR ?? []),
-        { zonaOrigenId: filtros.zonaId },
-        { zonaDestinoId: filtros.zonaId },
-      ];
-    }
-    if (filtros.zonaDestinoId) where.zonaDestinoId = filtros.zonaDestinoId;
-    if (filtros.vendedorId && usuario.rol === 'ADMIN')
-      where.vendedorId = filtros.vendedorId;
-    if (filtros.repartidorId && usuario.rol === 'ADMIN') {
-      where.OR = [
-        ...(where.OR ?? []),
-        { repartidorRecogidaId: filtros.repartidorId },
-        { repartidorEntregaId: filtros.repartidorId },
-      ];
-    }
-    if (filtros.desde || filtros.hasta) {
-      where.creadoEn = {};
-      if (filtros.desde)
-        (where.creadoEn as Prisma.DateTimeFilter).gte = new Date(filtros.desde);
-      if (filtros.hasta)
-        (where.creadoEn as Prisma.DateTimeFilter).lte = new Date(filtros.hasta);
-    }
-    if (filtros.busqueda) {
-      where.OR = [
-        ...(where.OR ?? []),
-        {
-          codigoSeguimiento: {
-            contains: filtros.busqueda,
-            mode: 'insensitive',
-          },
-        },
-        { nombreCliente: { contains: filtros.busqueda, mode: 'insensitive' } },
-        { telefonoCliente: { contains: filtros.busqueda } },
-      ];
-    }
+    const alcance = await this.alcanceListado(usuario);
+    if (!alcance)
+      return RespuestaPaginada.de([], 0, filtros.pagina, filtros.limite);
+    const where = filtroListadoPedidos(alcance, filtros);
 
     const skip = (filtros.pagina - 1) * filtros.limite;
     const [filas, total] = await Promise.all([
@@ -1023,7 +971,34 @@ export class PedidosServicio {
       ) {
         throw new ForbiddenException({ codigo: 'PEDIDO_NO_AUTORIZADO' });
       }
+      return;
     }
+    // Cualquier otro rol (p. ej. CLIENTE, que se registra solo) no tiene
+    // pedidos propios: se niega por defecto.
+    throw new ForbiddenException({ codigo: 'PEDIDO_NO_AUTORIZADO' });
+  }
+
+  /**
+   * Resuelve qué pedidos puede listar el usuario. `null` significa ninguno:
+   * un vendedor o repartidor sin perfil, o un rol sin pedidos propios.
+   */
+  private async alcanceListado(
+    usuario: Usuario,
+  ): Promise<AlcanceListadoPedidos | null> {
+    if (usuario.rol === 'ADMIN') return { rol: 'ADMIN' };
+    if (usuario.rol === 'VENDEDOR') {
+      const v = await this.prisma.perfilVendedor.findUnique({
+        where: { usuarioId: usuario.id },
+      });
+      return v ? { rol: 'VENDEDOR', vendedorId: v.id } : null;
+    }
+    if (usuario.rol === 'REPARTIDOR') {
+      const r = await this.prisma.perfilRepartidor.findUnique({
+        where: { usuarioId: usuario.id },
+      });
+      return r ? { rol: 'REPARTIDOR', repartidorId: r.id } : null;
+    }
+    return null;
   }
 
   private async garantizarEdicionVendedor(usuario: Usuario, pedido: Pedido) {

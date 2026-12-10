@@ -21,7 +21,8 @@ Rama: `feat/correcciones-dic-2026` (sin push, un commit por ítem). Todo se prob
 | C5 – Aviso de cuenta bancaria | Mejora | ✅ Completado |
 | R4 – «Voy en camino» / «Ya llegué» | Nueva | ✅ Hecho. Falta solo la prueba con push real (requiere tu autorización) |
 | C6 – Escanear viñeta | Nueva | ✅ Implementado y probado con proveedor simulado. Falta medir costo, tiempo y acierto con la API real (requiere tu clave) |
-| W1 – Coordinación por WhatsApp Cloud API | Nueva | ⏳ Diseño, prerrequisitos y plantillas en `docs/DISENOS_FASE_4.md`, pendiente de aprobación |
+| W1 – Coordinación por WhatsApp Cloud API | Nueva | ⏳ Diseño aprobado el 9 dic con lo propuesto en `docs/DISENOS_FASE_4.md`. En implementación |
+| S1 – Fuga de pedidos ajenos en `GET /pedidos` | Seguridad (hallazgo; corrección aprobada el 9 dic) | ✅ Completado |
 
 ---
 
@@ -816,6 +817,54 @@ Capturas (fuera de git): `entorno-local/generado/capturas/c6-01-tarjeta-escanear
 
 ---
 
+## S1 – Un repartidor, o una cuenta recién registrada, podía ver pedidos ajenos
+
+*Hallazgo fuera del encargo. Corrección aprobada el 9 de diciembre.*
+
+**Reproducción** (antes del cambio, contra el backend local):
+
+- El repartidor de prueba tiene 16 pedidos asignados de los 89 de la copia. Con `GET /pedidos?zonaId=…` recibía los de toda la zona; con `GET /pedidos?busqueda=…` (por ejemplo `+503`, que está en todos los teléfonos), todos los que coincidieran. Buscar el código de un pedido ajeno lo devolvía, con nombre, teléfono y dirección del destinatario.
+- Peor de lo anotado al principio: **cualquiera puede crear una cuenta con rol `CLIENTE`** desde el registro público (`POST /autenticacion/registrar`). Con esa cuenta, `GET /pedidos` devolvía los 89 pedidos y `GET /pedidos/:id` el detalle de cualquiera. No hacía falta ser repartidor ni vendedor.
+
+**Causa raíz**
+
+1. El listado guardaba la restricción del repartidor («recogida o entrega asignada a mí») en la misma lista de alternativas a la que después se añadían la zona y el texto de búsqueda. El resultado era «mío **o** de esta zona **o** que contenga este texto», en lugar de «mío **y** de esta zona».
+2. El alcance por rol solo contemplaba vendedor y repartidor. Un rol distinto no recibía ninguna restricción, ni en el listado ni en el detalle.
+
+El vendedor no estaba afectado (su restricción no usa alternativas). En el admin, combinar zona y búsqueda sumaba resultados en vez de acotarlos: mismo origen, sin fuga.
+
+**Cambios** (`backend`)
+
+- `pedidos/filtro-listado-pedidos.ts` (nuevo): arma el filtro como una lista de condiciones que deben cumplirse todas; las alternativas de zona y de búsqueda van cada una en su grupo y nunca se mezclan con la restricción por rol.
+- `pedidos.servicio.ts`: el listado resuelve primero el alcance; quien no es admin, vendedor ni repartidor recibe una lista vacía. El detalle y los eventos responden `403 PEDIDO_NO_AUTORIZADO` a esos roles.
+- Efecto visible en el admin: zona + búsqueda ahora acotan (deben cumplirse las dos), que es lo que la pantalla da a entender.
+
+**Cómo se probó**
+
+| Prueba | Antes | Después |
+|---|---|---|
+| Repartidor: 7 consultas con `zonaId` y/o `busqueda`; pedidos ajenos recibidos | 292 por zona, 139 por búsqueda | 0 y 0 |
+| Repartidor: buscar el código de un pedido ajeno | 17 resultados | 0; su detalle, 403 |
+| Cuenta `CLIENTE` recién registrada: listado | 89 pedidos | 0 |
+| Cuenta `CLIENTE`: detalle de un pedido cualquiera y sus eventos | 200 | 403 y 403 |
+| Vendedor: pedidos ajenos con los mismos filtros | 0 | 0 |
+| Admin: `zonaId` frente a la base | Igual | Igual |
+| Admin: `zonaId` + código exacto | 89 (sumaba) | 1 |
+| Sin token | 401 | 401 |
+
+- Script: `entorno-local/scripts/probar-alcance-listado.py` (peticiones HTTP reales; crea la cuenta `CLIENTE` y la borra al terminar).
+- Pruebas unitarias: 11 nuevas (`filtro-listado-pedidos.spec.ts`); backend 171 de 171 en 14 suites.
+- Regresión: `probar-cobros.py` sigue pasando; `/repartidores/yo/pedidos`, que es lo que usa la app del repartidor, no cambia.
+
+**Pendiente / límites**
+
+- Sin migración. Solo backend; las apps y el admin no cambian.
+- **Conviene revisar los registros de acceso de producción** por si alguna cuenta `CLIENTE` o de repartidor llamó a `GET /pedidos` con `zonaId` o `busqueda`: hasta el despliegue la fuga sigue abierta allí. En la copia local no hay ninguna cuenta `CLIENTE`.
+- No revisé el resto de los módulos con este mismo criterio (billetera, cierres, reportes). Solo `pedidos`.
+- El registro público sigue aceptando el rol `CLIENTE`, que hoy no tiene ninguna función en las apps. Quitarlo es decisión tuya.
+
+---
+
 ## Decisiones pendientes
 
 | Ítem | Decisión |
@@ -825,9 +874,10 @@ Capturas (fuera de git): `entorno-local/generado/capturas/c6-01-tarjeta-escanear
 | A1 | Si la marca «Primario» debe dar prioridad en la asignación automática |
 | C2 | Si se quiere añadir el código de seguimiento al final de los avisos al vendedor |
 | C4 | Si el mapa de cobertura del admin debe mostrar todos los locales |
-| R4 | Autorizar una prueba con push real (proyecto Firebase de pruebas y un teléfono de prueba) y escuchar el sonido de la alarma en un teléfono real |
-| C6 | Poner `ANTHROPIC_API_KEY` en `F:\rapix-dic\backend\.env` y confirmar que las fotos de `fotos/` pueden enviarse a Anthropic, para medir costo, tiempo y acierto (Sonnet 5.5 frente a Haiku 5.5) |
-| W1 | Aprobación del diseño y las preguntas que lo cierran en `docs/DISENOS_FASE_4.md` |
+| R4 | La prueba con push real y la alarma en un teléfono queda para después del despliegue (decidido el 9 dic): no se envía ningún push desde este entorno |
+| C6 | El envío de las 21 fotos de `fotos/` a Anthropic quedó autorizado el 9 dic. Falta poner `ANTHROPIC_API_KEY` en `F:\rapix-dic\backend\.env` para medir costo, tiempo y acierto (Sonnet 5.5 frente a Haiku 5.5) |
+| W1 | Diseño aprobado el 9 dic con lo propuesto. Para los envíos reales faltan los prerrequisitos de Meta (número, token, app secret) y tu número personal de pruebas |
+| S1 | Si se quita el rol `CLIENTE` del registro público, y revisar los registros de acceso de producción (ver sección S1) |
 
 ---
 
@@ -839,7 +889,7 @@ Vistos mientras se trabajaba en los ítems. No se tocaron por no estar en el enc
 
 | Hallazgo | Dónde | Gravedad |
 |---|---|---|
-| Un repartidor que llama a `GET /pedidos?zonaId=…` recibe **todos los pedidos de esa zona**, no solo los suyos: el filtro de zona se suma con «o» a la restricción por repartidor | `backend/src/modulos/pedidos/pedidos.servicio.ts:383-396` | **Alta** (expone datos de destinatarios). Arreglo pequeño |
+| ~~Un repartidor que llama a `GET /pedidos?zonaId=…` recibe todos los pedidos de esa zona~~ | `pedidos.servicio.ts` | **Corregido** (ver sección S1; resultó más amplio: también por `busqueda` y con cuentas `CLIENTE`) |
 | `POST /pedidos` acepta la foto sin límite de tamaño en la subida; el tope de 10 MB se comprueba después, con el archivo ya en memoria | `pedidos.controlador.ts:153` | Media |
 | El bot de confirmación llama al proveedor de IA sin pasar por el interruptor de envíos. En el entorno local no sale nada porque la clave está vacía y la guardia de red lo bloquea | `confirmacion-entrega/ia-clasificador.servicio.ts` | Media (se resuelve en W1) |
 | El aviso al vendedor «cliente rechazó» (`PEDIDO_CLIENTE_RECHAZO_VENDEDOR`) nunca se envía: ningún paso de la conversación lo dispara. Es código muerto | `confirmacion-entrega.servicio.ts` | Baja (se resuelve en W1) |

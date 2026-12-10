@@ -322,7 +322,11 @@ Crear un pedido.
 Configuración: `ANTHROPIC_API_KEY`, `ANTHROPIC_MODELO_VINETAS` (por defecto `claude-sonnet-5-5`) y `ESCANEO_VINETA_TIEMPO_MAXIMO_MS` (por defecto 20 000). El log solo registra duración y tokens de cada lectura, nunca su contenido.
 
 ### `GET /pedidos` 🔒
-Lista con filtros: `?estado=ENTREGADO&zonaId=...&desde=...&hasta=...&vendedorId=...&repartidorId=...`
+Lista con filtros: `?estado=ENTREGADO&zonaId=...&zonaDestinoId=...&desde=...&hasta=...&busqueda=...&vendedorId=...&repartidorId=...`
+
+**Alcance por rol** (se aplica siempre, con cualquier combinación de filtros): `ADMIN` ve todos; `VENDEDOR`, solo los suyos; `REPARTIDOR`, solo los que tiene asignados para recoger o entregar; cualquier otro rol (p. ej. `CLIENTE`) recibe una lista vacía. `GET /pedidos/:id` y `GET /pedidos/:id/eventos` siguen la misma regla y responden `403 PEDIDO_NO_AUTORIZADO`.
+
+Los filtros **se suman** (deben cumplirse todos). `zonaId` coincide con la zona de origen o la de destino; `busqueda`, con el código de seguimiento, el nombre o el teléfono del destinatario. `vendedorId` y `repartidorId` solo los puede usar el admin; en los demás roles se ignoran.
 
 **Respuesta paginada**:
 ```json
