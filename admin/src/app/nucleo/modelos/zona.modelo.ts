@@ -57,9 +57,17 @@ export interface RespuestaAsignacionRepartidores {
 // Cobertura de zona con vendedores
 // ============================================================
 
+/**
+ * Una fila por local activo del vendedor: quien tiene una sucursal aparece
+ * dos veces, cada una con la ubicación de su local.
+ */
 export interface VendedorEnCobertura {
   usuarioId: string;
   perfilVendedorId: string;
+  /** `null` solo si el vendedor no tiene ningún local activo. */
+  localId: string | null;
+  nombreLocal: string | null;
+  esPrincipal: boolean;
   nombreCompleto: string;
   email: string;
   telefono: string | null;

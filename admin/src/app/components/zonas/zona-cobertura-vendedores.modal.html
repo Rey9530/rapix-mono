@@ -84,6 +84,13 @@
             ></span>
             Fuera de la zona
           </span>
+          <span class="me-3">
+            <span
+              class="punto-leyenda sucursal"
+              [style.--c]="colorEstado('ACTIVO')"
+            ></span>
+            Sucursal
+          </span>
         </div>
       </div>
 
@@ -93,7 +100,8 @@
             <div class="card-body py-2 px-3">
               <div class="d-flex justify-content-between align-items-center small">
                 <span class="fw-semibold">
-                  {{ vendedoresFiltrados().length }} vendedor(es)
+                  {{ countVendedores() }} vendedor(es) ·
+                  {{ vendedoresFiltrados().length }} local(es)
                 </span>
                 <span>
                   <span class="badge bg-success">{{ countDentro() }} dentro</span>
@@ -121,13 +129,13 @@
             @if (vendedoresFiltrados().length === 0) {
               <div class="alert alert-warning small mb-0">
                 @if (c.vendedores.length === 0) {
-                  Esta zona no tiene vendedores con perfil cargado.
+                  No hay vendedores con locales cargados.
                 } @else {
                   Ningún vendedor coincide con el filtro seleccionado.
                 }
               </div>
             } @else {
-              @for (v of vendedoresFiltrados(); track v.usuarioId) {
+              @for (v of vendedoresFiltrados(); track claveLocal(v)) {
                 <div class="card mb-2 vendedor-item">
                   <div class="card-body p-2">
                     <div class="d-flex justify-content-between align-items-start gap-2">
@@ -142,7 +150,7 @@
                       <button
                         type="button"
                         class="btn btn-sm btn-outline-secondary flex-shrink-0"
-                        title="Centrar mapa en este vendedor"
+                        title="Centrar mapa en este local"
                         (click)="centrarEnVendedor(v)"
                       >
                         ⌖
@@ -160,7 +168,15 @@
                       <span class="badge bg-light text-dark">
                         {{ formatearDistancia(v.distanciaAlCentroMetros) }}
                       </span>
+                      @if (!v.esPrincipal) {
+                        <span class="badge bg-info">Sucursal</span>
+                      }
                     </div>
+                    @if (v.nombreLocal) {
+                      <div class="small mt-1 text-truncate" [title]="v.nombreLocal">
+                        {{ v.nombreLocal }}
+                      </div>
+                    }
                     <div class="small text-muted mt-1 text-truncate" [title]="v.direccion">
                       {{ v.direccion }}
                     </div>

@@ -310,9 +310,13 @@ export class ZonasServicio {
   }
 
   /**
-   * Devuelve la zona junto con la lista de vendedores y, para cada uno,
-   * si su ubicación cae dentro del polígono y a cuántos metros está del
-   * centro de la zona. Útil para diagnóstico operativo.
+   * Devuelve la zona junto con los locales activos de los vendedores y,
+   * para cada local, si cae dentro del polígono y a cuántos metros está
+   * del centro de la zona. Útil para diagnóstico operativo.
+   *
+   * Hay una fila por local: un vendedor con sucursal aparece una vez por
+   * cada una. Quien no tenga ningún local activo sale con la ubicación de
+   * su perfil y `localId` nulo.
    *
    * Si la zona no tiene polígono definido devuelve la zona con un array
    * vacío (no es un error; la cobertura no es aplicable).
@@ -334,28 +338,39 @@ export class ZonasServicio {
       `SELECT
          u.id                              AS "usuarioId",
          pv.id                             AS "perfilVendedorId",
+         l.id                              AS "localId",
+         l.nombre                          AS "nombreLocal",
+         COALESCE(l."esPrincipal", true)   AS "esPrincipal",
          u."nombreCompleto"                AS "nombreCompleto",
          u.email                           AS "email",
          u.telefono                        AS "telefono",
          u.estado                          AS "estado",
          pv."nombreNegocio"                AS "nombreNegocio",
-         pv.direccion                      AS "direccion",
-         pv.latitud                        AS "latitud",
-         pv.longitud                       AS "longitud",
+         COALESCE(l.direccion, pv.direccion) AS "direccion",
+         p.latitud                         AS "latitud",
+         p.longitud                        AS "longitud",
          ST_Contains(
            z.poligono,
-           ST_SetSRID(ST_MakePoint(pv.longitud, pv.latitud), 4326)
+           ST_SetSRID(ST_MakePoint(p.longitud, p.latitud), 4326)
          )                                 AS "dentroDeZona",
          ST_Distance(
-           ST_Transform(ST_SetSRID(ST_MakePoint(pv.longitud, pv.latitud), 4326), 3857),
+           ST_Transform(ST_SetSRID(ST_MakePoint(p.longitud, p.latitud), 4326), 3857),
            ST_Transform(ST_SetSRID(ST_MakePoint(z."longitudCentro", z."latitudCentro"), 4326), 3857)
          )                                 AS "distanciaAlCentroMetros"
        FROM zonas z
        CROSS JOIN perfiles_vendedor pv
        INNER JOIN usuarios u ON u.id = pv."usuarioId"
+       LEFT JOIN locales l ON l."vendedorId" = pv.id AND l.activo
+       CROSS JOIN LATERAL (
+         SELECT COALESCE(l.latitud, pv.latitud)   AS latitud,
+                COALESCE(l.longitud, pv.longitud) AS longitud
+       ) p
        WHERE z.id = $1
          AND u.rol = 'VENDEDOR'
-       ORDER BY "dentroDeZona" DESC, "distanciaAlCentroMetros" ASC`,
+       ORDER BY "dentroDeZona" DESC,
+                "distanciaAlCentroMetros" ASC,
+                pv."nombreNegocio" ASC,
+                "esPrincipal" DESC`,
       zonaId,
     );
 

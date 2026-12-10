@@ -60,6 +60,11 @@
       0 0 0 2px #fff,
       0 0 0 4px var(--color-estado, #6c757d);
   }
+
+  // Los locales que no son el principal se distinguen por la forma.
+  &.sucursal {
+    border-radius: 4px;
+  }
 }
 
 ::ng-deep .marcador-punto-intercambio {
@@ -92,6 +97,10 @@
   &.fuera {
     background: transparent;
     box-shadow: 0 0 0 2px var(--c, #6c757d);
+  }
+
+  &.sucursal {
+    border-radius: 3px;
   }
 }
 

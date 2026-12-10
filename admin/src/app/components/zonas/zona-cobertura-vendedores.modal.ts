@@ -64,6 +64,11 @@ export class ZonaCoberturaVendedoresModal
     return c.vendedores.filter((v) => v.estado === filtro);
   });
 
+  /** Vendedores distintos: uno con dos locales cuenta una sola vez. */
+  readonly countVendedores = computed(
+    () => new Set(this.vendedoresFiltrados().map((v) => v.usuarioId)).size,
+  );
+
   readonly countDentro = computed(
     () => this.vendedoresFiltrados().filter((v) => v.dentroDeZona).length,
   );
@@ -215,8 +220,11 @@ export class ZonaCoberturaVendedoresModal
     const el = document.createElement("div");
     el.className = "marcador-vendedor";
     if (!v.dentroDeZona) el.classList.add("fuera");
+    if (!v.esPrincipal) el.classList.add("sucursal");
     el.style.setProperty("--color-estado", this.colorEstado(v.estado));
-    el.title = `${v.nombreNegocio} — ${v.nombreCompleto}`;
+    el.title = v.nombreLocal
+      ? `${v.nombreNegocio} — ${v.nombreLocal}`
+      : `${v.nombreNegocio} — ${v.nombreCompleto}`;
 
     const popup = new mapboxgl.Popup({ offset: 18, closeButton: true }).setHTML(
       this.htmlPopup(v),
@@ -230,7 +238,7 @@ export class ZonaCoberturaVendedoresModal
       .setPopup(popup)
       .addTo(this.mapa);
 
-    this.marcadores.set(v.usuarioId, marker);
+    this.marcadores.set(this.claveLocal(v), marker);
   }
 
   private ajustarVista(): void {
@@ -299,7 +307,7 @@ export class ZonaCoberturaVendedoresModal
       zoom: 15,
       duration: 600,
     });
-    const marcador = this.marcadores.get(v.usuarioId);
+    const marcador = this.marcadores.get(this.claveLocal(v));
     const popup = marcador?.getPopup();
     if (marcador && popup) {
       // Cierra cualquier popup abierto y abre el del marcador.
@@ -307,6 +315,11 @@ export class ZonaCoberturaVendedoresModal
       this.vendedorPopup = popup;
       popup.addTo(this.mapa);
     }
+  }
+
+  /** Identifica el marcador y la tarjeta: hay una por local, no por vendedor. */
+  claveLocal(v: VendedorEnCobertura): string {
+    return v.localId ?? v.usuarioId;
   }
 
   badgeEstadoClass(estado: EstadoUsuario): string {
@@ -361,10 +374,16 @@ export class ZonaCoberturaVendedoresModal
     const dentroBadge = v.dentroDeZona
       ? '<span class="badge bg-success ms-1">Dentro</span>'
       : '<span class="badge bg-danger ms-1">Fuera</span>';
+    const local = v.nombreLocal
+      ? `<div class="small mt-1">${escapeHtml(v.nombreLocal)}${
+          v.esPrincipal ? "" : ' <span class="badge bg-info">Sucursal</span>'
+        }</div>`
+      : "";
     return `
       <div style="min-width:200px">
         <div class="fw-semibold">${escapeHtml(v.nombreNegocio)}</div>
         <div class="small text-muted">${escapeHtml(v.nombreCompleto)}</div>
+        ${local}
         <div class="small mt-1">${escapeHtml(v.direccion)}</div>
         <div class="small mt-1">${estadoBadge}${dentroBadge}</div>
         <div class="small text-muted mt-1">${this.formatearDistancia(v.distanciaAlCentroMetros)} al centro</div>

@@ -240,6 +240,36 @@ Define los repartidores de una zona. `repartidorIds` es la **lista completa**: l
 ### `GET /zonas/resolver?lat=14.63&lng=-90.51` 🔒
 Dado un punto, retorna la zona que lo contiene (vía `ST_Contains` PostGIS).
 
+### `GET /zonas/:id/cobertura-vendedores` 🔒 `ADMIN`
+Alimenta el mapa «Cobertura» del admin. Devuelve la zona, su punto de intercambio y **una fila por cada local activo** de cada vendedor (quien tiene una sucursal aparece dos veces), con el cálculo hecho para ese local:
+
+```json
+{
+  "zona": { "id": "uuid", "codigo": "A", "nombre": "Zona A", "activa": true, "poligono": [{ "lat": 13.69, "lng": -89.21 }] },
+  "puntoIntercambio": { "id": "uuid", "nombre": "Punto central", "latitud": 13.70, "longitud": -89.20 },
+  "vendedores": [
+    {
+      "usuarioId": "uuid",
+      "perfilVendedorId": "uuid",
+      "localId": "uuid",
+      "nombreLocal": "Sucursal Norte",
+      "esPrincipal": false,
+      "nombreCompleto": "Nombre de Ejemplo",
+      "email": "vendedor@example.com",
+      "telefono": null,
+      "estado": "ACTIVO",
+      "nombreNegocio": "Tienda de Ejemplo",
+      "direccion": "Avenida Ejemplo 45",
+      "latitud": 13.71,
+      "longitud": -89.20,
+      "dentroDeZona": true,
+      "distanciaAlCentroMetros": 812.4
+    }
+  ]
+}
+```
+`direccion`, `latitud` y `longitud` son los del local. `dentroDeZona` es `ST_Contains` contra el polígono y `distanciaAlCentroMetros` se mide al centro de la zona; el orden es primero los de dentro y, entre ellos, los más cercanos. `localId` y `nombreLocal` solo son `null` si el vendedor no tiene ningún local activo (se usa la ubicación de su perfil). Si la zona no tiene polígono, `vendedores` viene vacío. Errores: `400` (id que no es UUID), `404` (zona).
+
 ---
 
 ## 📦 Pedidos

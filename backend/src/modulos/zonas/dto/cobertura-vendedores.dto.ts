@@ -9,6 +9,20 @@ export class VendedorEnCoberturaDto {
   @ApiProperty({ format: 'uuid' })
   perfilVendedorId!: string;
 
+  @ApiProperty({
+    format: 'uuid',
+    nullable: true,
+    description:
+      'Local al que corresponde la fila. Nulo si el vendedor no tiene locales activos.',
+  })
+  localId!: string | null;
+
+  @ApiProperty({ nullable: true })
+  nombreLocal!: string | null;
+
+  @ApiProperty({ description: 'Falso en las sucursales.' })
+  esPrincipal!: boolean;
+
   @ApiProperty()
   nombreCompleto!: string;
 

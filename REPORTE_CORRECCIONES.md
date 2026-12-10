@@ -17,7 +17,7 @@ Rama: `feat/correcciones-dic-2026` (sin push, un commit por ítem). Todo se prob
 | R3 – Un solo «Total a cobrar» | Mejora | ✅ Hecho (opción A: solo el monto contra entrega) |
 | C1 – Limitar notificaciones al vendedor | Mejora | ✅ Completado |
 | C2 – Nombre del destinatario en plantillas | Mejora | ✅ Completado |
-| C4 – Múltiples locales | Mejora | ✅ Completado (ver notas de despliegue y puntos impactados) |
+| C4 – Múltiples locales | Mejora | ✅ Completado, con el mapa de cobertura del admin por local desde el 9 dic (ver notas de despliegue y puntos impactados) |
 | C5 – Aviso de cuenta bancaria | Mejora | ✅ Completado |
 | R4 – «Voy en camino» / «Ya llegué» | Nueva | ✅ Hecho. Falta solo la prueba con push real (requiere tu autorización) |
 | C6 – Escanear viñeta | Nueva | ✅ Implementado, probado con proveedor simulado y medido con la API real el 9 dic (Sonnet 5.5: ≈ 0,008 USD y 2,4 s por escaneo) |
@@ -569,7 +569,7 @@ Evidencia (datos de prueba, fuera de git): `entorno-local/generado/capturas/c4-0
 | Punto | Estado |
 |---|---|
 | Versiones anteriores de la app del cliente | Siguen funcionando mientras el vendedor tenga **un** local. Si crea un segundo local (solo posible con la app nueva) y luego usa una versión vieja, `POST /pedidos` responde `400 PEDIDO_LOCAL_REQUERIDO` con un mensaje que pide actualizar |
-| Mapa «cobertura de vendedores» del admin (`GET /zonas/:id/cobertura-vendedores`) | **No cambiado.** Sigue pintando un punto por vendedor (el local principal). Un vendedor con el principal en la zona A y una sucursal en la zona B aparece «fuera» en B. Para mostrar todos los locales hay que cambiar la consulta y la clave de los marcadores |
+| Mapa «cobertura de vendedores» del admin (`GET /zonas/:id/cobertura-vendedores`) | **Cambiado el 9 dic** (ver «Mapa de cobertura con todos los locales», más abajo): pinta un punto por local, no por vendedor |
 | Tarifas, depósitos, cierres | Sin cambios: la tarifa es plana y los depósitos son por vendedor, no por local |
 | Edición de pedidos (`PATCH /pedidos/:id`) | No permite cambiar el local de un pedido ya creado; hay que cancelarlo y crearlo de nuevo |
 | Registro de vendedores | Sigue **sin validar cobertura** (ya era así). El local principal se crea con el domicilio registrado aunque esté fuera de zona; la app lo marca en rojo y pide corregirlo |
@@ -585,7 +585,25 @@ Evidencia (datos de prueba, fuera de git): `entorno-local/generado/capturas/c4-0
 
 - La regla «un solo principal por vendedor» la garantiza el servicio dentro de una transacción; no hay restricción única en la base.
 - Un pedido guarda una copia de la dirección del local: editar un local no cambia los pedidos ya creados (intencional, para no mover recogidas en curso).
-- **Decisión pendiente:** ¿se quiere que el mapa de cobertura del admin muestre todos los locales y no solo el principal?
+
+**Mapa de cobertura con todos los locales (decidido y hecho el 9 dic)**
+
+El mapa «Cobertura» de una zona, en el admin, pintaba un punto por vendedor: su local principal. Un vendedor con el principal en una zona y una sucursal en otra aparecía «fuera» de la segunda aunque recogiera paquetes allí.
+
+- **Backend:** `GET /zonas/:id/cobertura-vendedores` devuelve ahora una fila por cada local activo, con «dentro / fuera» y la distancia al centro calculados para ese local. Cada fila añade `localId`, `nombreLocal` y `esPrincipal`; los campos que ya existían se mantienen. Sin migración.
+- **Admin:** un marcador y una tarjeta por local. Las sucursales llevan la insignia «Sucursal» y un marcador cuadrado (explicado en la leyenda); la tarjeta y la ventana del mapa muestran el nombre del local. El resumen pasa a decir «N vendedor(es) · M local(es)» y los contadores «dentro / fuera» cuentan locales.
+- **Efecto hoy:** ninguno visible. En la copia de la base los 58 vendedores tienen un solo local activo, así que el mapa se ve igual que antes hasta que alguien cree una sucursal.
+
+| Prueba | Resultado |
+|---|---|
+| Backend: `yarn test`, `tsc` | 267 de 267; compila |
+| Backend por HTTP: `entorno-local/scripts/probar-cobertura-locales.py` | 17 de 17: guardias (`401`, `403` con vendedor, `400`, `404`); una fila por local activo y ninguno repetido; con una sucursal de prueba dentro de una zona de prueba, el vendedor sale dos veces, la sucursal «dentro» y el principal «fuera» de esa zona, y los dos «dentro» de la zona grande; nombre, dirección y ubicación del local; al eliminar la sucursal deja de salir |
+| Admin: `ng build` | Compila |
+| Admin en navegador sin interfaz: `entorno-local/scripts/admin-cobertura-locales.mjs` | 9 de 9: resumen «58 vendedor(es) · 59 local(es)», una tarjeta y un marcador por local, insignia y marcador de sucursal solo en la sucursal de prueba, leyenda, y «Centrar» abre la ventana de la sucursal y no la del principal |
+
+La zona y la sucursal de prueba se borraron al terminar (la base quedó con 1 zona y 58 locales activos, como estaba). No se guardaron capturas: en la lista aparecen tiendas reales.
+
+Límite: el mapa no agrupa los locales de un mismo vendedor ni los une con una línea; se reconocen por el nombre de la tienda.
 
 ---
 
@@ -1000,7 +1018,6 @@ El vendedor no estaba afectado (su restricción no usa alternativas). En el admi
 | C3 | Con cuánta anticipación ve el rider una recogida programada (ver sección C3) |
 | A1 | Si la marca «Primario» debe dar prioridad en la asignación automática |
 | C2 | Si se quiere añadir el código de seguimiento al final de los avisos al vendedor |
-| C4 | Si el mapa de cobertura del admin debe mostrar todos los locales |
 | R4 | La prueba con push real y la alarma en un teléfono queda para después del despliegue (decidido el 9 dic): no se envía ningún push desde este entorno |
 | W1 | Para activarlo faltan los prerrequisitos de Meta (número nuevo, token, *app secret*, plantillas aprobadas) y tu autorización para la prueba real con el número de prueba y tu número personal (ver «Para activarlo» en la sección W1) |
 | S1 | Si se quita el rol `CLIENTE` del registro público, y revisar los registros de acceso de producción (ver sección S1) |
@@ -1021,7 +1038,6 @@ Vistos mientras se trabajaba en los ítems. No se tocaron por no estar en el enc
 | El bot de confirmación llama al proveedor de IA sin pasar por el interruptor de envíos. En el entorno local no sale nada porque la clave está vacía y la guardia de red lo bloquea | `confirmacion-entrega/ia-clasificador.servicio.ts` | Media. W1 no usa ese clasificador; el riesgo desaparece al cambiar `COORDINACION_ENTREGA_CANAL` a `cloud-api`, no antes |
 | El aviso al vendedor «cliente rechazó» (`PEDIDO_CLIENTE_RECHAZO_VENDEDOR`) nunca se envía: ningún paso de la conversación lo dispara. Es código muerto | `confirmacion-entrega.servicio.ts` | Baja. Sigue en el bot anterior; W1 no lo usa |
 | La app del cliente no tiene los push de iOS terminados de configurar (sin entitlement ni `GoogleService-Info.plist`) | `app_clientes/ios/` | Informativo (afecta a R4 en iOS) |
-| El mapa de cobertura del admin solo considera el local principal | ver sección C4 | Baja |
 | «Entregados hoy», firma y nombre de quien recibió, filtros de fecha de billetera/cierres/reportes, marca «Primario» | ver secciones C3, C7 y A1 | Baja |
 
 **Observados durante las pruebas, sin investigar a fondo**
