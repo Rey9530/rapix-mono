@@ -50,6 +50,7 @@ Convenciones del proyecto (`CLAUDE.md` de la raíz): todo en español, identific
 | S1 | Fuga de pedidos ajenos en `GET /pedidos` (hallazgo; corrección aprobada el 9 dic). El registro público ya no admite el rol `CLIENTE` | Hecho; falta revisar los registros de producción | `7db5b92` `1c42c8e` |
 | W1 | Coordinación de entrega por WhatsApp Cloud API (aprobado el 9 dic con lo propuesto) | Hecho; WhatsApp **probado solo en simulado**, clasificador medido con la IA real (9 dic, esfuerzo `medium`); apagado por defecto. Faltan prerrequisitos de Meta y la prueba real | `ec13397` `e7e37c0` |
 | Atrás | Android 16: «atrás» cerraba la app tras cerrar un diálogo, en las dos apps (hallazgo) | Hecho | `2433f4d` |
+| Despliegue | `backend/Dockerfile` fija `ENV MODO_SALIENTE=real` para que producción no arranque en `dry-run` (10 dic, pedido del responsable antes de fusionar a `main`). Verificado construyendo la imagen desde una copia limpia | Hecho | ver `git log` |
 
 Pruebas al cerrar la sesión: backend 267 de 267 (18 suites), `app_clientes` 171 de 171, `app_rider` 171 de 171; `probar-alcance-listado.py` correcto; `probar-coordinacion-entrega.py` 92 de 92, `admin-coordinacion.mjs` 20 de 20, `probar-escaneo-vineta.py` 48 de 48, `probar-cobertura-locales.py` 17 de 17 y `admin-cobertura-locales.mjs` 9 de 9.
 
@@ -182,7 +183,7 @@ Notas técnicas de la API de Claude usadas en C6: `client.messages.parse` con `o
 ## 9. Siguientes pasos, en orden
 
 1. Leer este archivo, la tabla «Estado» y «Decisiones pendientes» de `REPORTE_CORRECCIONES.md`.
-2. C6, C4, el clasificador de W1, el botón «atrás» y el registro del rol `CLIENTE` ya están cerrados (9 dic). Antes de arrancar el backend, comprobar que `ANTHROPIC_BASE_URL` apunta al simulado (`grep -n '^ANTHROPIC_BASE_URL=' backend/.env`).
+2. C6, C4, el clasificador de W1, el botón «atrás» y el registro del rol `CLIENTE` ya están cerrados (9 dic). Desde el 10 dic, por decisión del responsable, `ANTHROPIC_BASE_URL` está **vacío** en `backend/.env`: el backend usa la API real de Anthropic, que solo se alcanza arrancando con `-ConAnthropic` (sin ese interruptor la guardia la bloquea y «Escanear viñeta» y el clasificador de W1 fallan). No volver a poner el simulado sin preguntar.
 3. Si el responsable trae las credenciales de Meta y autoriza la prueba real de W1: seguir «Para activarlo» del reporte, empezando por el número de prueba y la lista blanca.
 4. Sin su respuesta no queda nada más que avanzar.
 5. El push y la fusión de la rama los decide y hace el responsable.

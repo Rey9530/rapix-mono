@@ -48,7 +48,9 @@ Rama: `feat/correcciones-dic-2026` (sin push, un commit por ítem). Todo se prob
 
 **⚠️ Requisito de despliegue**
 
-Sin valor explícito, la compuerta solo envía de verdad cuando `NODE_ENV=production`. Ningún archivo de despliegue del repositorio define `NODE_ENV`, así que **en producción hay que fijar `MODO_SALIENTE=real`**; de lo contrario el backend arrancará en `dry-run` y no enviará notificaciones. El backend lo avisa en el log al arrancar.
+Sin valor explícito, la compuerta solo envía de verdad cuando `NODE_ENV=production`. Ningún archivo de despliegue del repositorio define `NODE_ENV` (el `.env` de desarrollo trae `NODE_ENV=development`), así que el backend podía arrancar en `dry-run` en producción y dejar de enviar notificaciones sin que nadie lo notara.
+
+**Resuelto el 10 dic**: `backend/Dockerfile` fija `ENV MODO_SALIENTE=real` en la imagen final. Una variable del contenedor manda sobre el archivo `.env`, de modo que la imagen de producción envía de verdad sea cual sea su `.env`; para usarla en pruebas se arranca con `docker run -e MODO_SALIENTE=dry-run`. El desarrollo local no cambia: sin la variable sigue en `dry-run`. **Si producción no se despliega con esa imagen** (por ejemplo, `node dist/main.js` directamente en el servidor), hay que añadir `MODO_SALIENTE=real` al `.env` del servidor. En ambos casos el backend escribe en el log al arrancar si está en `dry-run`.
 
 ---
 

@@ -12,6 +12,11 @@ RUN yarn prisma generate && yarn build
 
 FROM node:24.10-alpine
 WORKDIR /app
+# Imagen de producción: los avisos (push, correo, WhatsApp) salen de verdad
+# aunque el servidor no defina NODE_ENV=production (ver comun/compuerta-saliente).
+# Una variable de entorno del contenedor manda sobre el archivo .env.
+# Para usar esta imagen en pruebas: `docker run -e MODO_SALIENTE=dry-run ...`.
+ENV MODO_SALIENTE=real
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/prisma ./prisma
