@@ -1,4 +1,4 @@
-# Diseños de la Fase 4 (R4, C6, W1)
+# Diseños de la Fase 4 (R4, C6, W1, W2)
 
 Propuestas para aprobar **antes de implementar**. Cada una indica opciones, recomendación, costo, riesgos y lo que necesito de ti. El estado de cada una está al inicio de su sección.
 
@@ -247,3 +247,89 @@ Esfuerzo estimado: 7–9 días.
 5. Número nuevo o el actual del negocio.
 6. Cómo se obtiene el consentimiento del destinatario.
 7. Cuando estén listos: identificador del número, token, app secret, y tu número personal para las pruebas. Además de iniciar sesión en el MCP de Meta.
+
+---
+
+## W2 – Aviso por Telegram cuando una coordinación pasa a una persona
+
+> **Estado:** propuesto el 11 dic 2026, pendiente de aprobación.
+
+**Por qué.** Nadie vigila la bandeja «Coordinación de entregas» todo el día. Cuando el bot de W1 pasa una conversación a una persona, hoy se avisa a los administradores con un push, que solo llega a quien tenga un dispositivo registrado; los administradores usan el panel web, así que en la práctica puede no llegarle a nadie. Se quiere un aviso en un grupo de Telegram del equipo para que quien esté libre la atienda sin tener el panel abierto.
+
+**Objetivo.** Un mensaje en un grupo de Telegram cada vez que una coordinación pasa a una persona, con un enlace que abre esa conversación en el panel.
+
+**Fuera de alcance.**
+
+- Responder al destinatario desde Telegram. Descartado por el responsable: se responde desde el panel.
+- Que el bot resuelva dudas libres con IA. Se mantiene la regla de W1: los textos del bot son fijos.
+- Avisos de Telegram para otros eventos.
+
+**No debe pasar.**
+
+- Datos personales del destinatario en Telegram (nombre, teléfono, dirección): es un servicio externo.
+- Un envío real desde el entorno local.
+- Que un fallo de Telegram afecte la coordinación.
+
+### Enfoques considerados
+
+| Enfoque | Qué implica | Decisión |
+|---|---|---|
+| Envío directo desde el backend | Una llamada a la API de Telegram en el mismo punto donde hoy se avisa por push. Dos variables de configuración | **Elegido** |
+| Canal nuevo `TELEGRAM` en el sistema de notificaciones | Migración del tipo `CanalNotificacion` y un aviso por usuario; el grupo no es un usuario | Descartado: más trabajo y encaja mal |
+| Herramienta externa (n8n, Zapier) que vigile la base | Otro servicio que mantener y con acceso a los datos | Descartado |
+
+### Cuándo se envía
+
+En los mismos puntos que hoy llaman a `avisarEscalada` (`efectos-coordinacion.servicio.ts`), es decir, con cualquier motivo de escalada: pidió una persona, no se le entendió, ubicación fuera de cobertura o en otra zona, ubicación no leída, fecha no válida, indicaciones distintas por paquete, respuesta después del cierre y error interno. Un aviso por escalada.
+
+No se envía cuando un agente toma la conversación desde el panel (`TOMADA_POR_AGENTE`): ya hay alguien atendiendo. Hoy ese caso tampoco avisa por push.
+
+### Texto del aviso
+
+```
+🔔 Coordinación de entrega: requiere atención
+Paquete {código de seguimiento} · Motivo: {motivo}
+Abrir conversación: {URL_PANEL_ADMIN}/coordinacion-entregas?hilo={id del hilo}
+```
+
+- El motivo sale de `MOTIVO_ESCALADA_LEGIBLE`, el mismo texto del push.
+- Sin nombre, teléfono ni dirección del destinatario.
+- Si `URL_PANEL_ADMIN` está vacía, se omite la línea del enlace.
+- Texto plano, sin vista previa del enlace.
+
+### Backend
+
+- Servicio nuevo con un único método para enviar un texto al grupo del equipo: `POST https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage` con `chat_id` y `text`, y un tiempo máximo corto.
+- Antes de enviar pasa por `CompuertaSalienteServicio` con un canal nuevo `TELEGRAM` en `CanalSaliente`. Con `MODO_SALIENTE=dry-run` registra `[DRY-RUN] canal=TELEGRAM … NO enviado` y no sale nada.
+- Sin `TELEGRAM_BOT_TOKEN` o sin `TELEGRAM_CHAT_ID` no hace nada; lo advierte una vez en el log al arrancar.
+- Si Telegram falla, se registra en el log y no se reintenta ni se propaga el error. La conversación sigue apareciendo arriba en la bandeja.
+- `avisarEscalada` mantiene el push actual y además llama a Telegram.
+- Variables nuevas, opcionales, en `esquema-validacion.ts` y `.env.example`: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` y `URL_PANEL_ADMIN`. `FRONTEND_URL` no sirve para el enlace: hoy es la lista de orígenes permitidos por CORS.
+- Entorno local: el preflight exige `TELEGRAM_BOT_TOKEN` vacío, igual que con WhatsApp. La guardia de red ya bloquea `api.telegram.org`.
+
+### Admin
+
+- «Coordinación de entregas» lee `?hilo=<id>` al cargar y abre esa conversación. Si el hilo no existe, muestra un aviso y deja la bandeja normal.
+- Hoy la guardia de autenticación manda a «Iniciar sesión» y, al entrar, se pierde la página pedida. Se guarda la ruta en `?retorno=` y, tras iniciar sesión, se vuelve a ella. Solo se aceptan rutas internas (empiezan con `/` y no con `//`) para no permitir redirecciones a otros sitios.
+
+### Configuración (la haces tú)
+
+1. Crear el bot con @BotFather y copiar su token.
+2. Crear el grupo del equipo y añadir el bot.
+3. Obtener el identificador del grupo (`chat_id`). Puedo sacarlo con la API de Telegram una vez que alguien escriba en el grupo.
+4. En el servidor de producción: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` y `URL_PANEL_ADMIN` (la dirección del panel, sin barra al final).
+
+### Pruebas
+
+- **Unitarias:** texto del aviso (sin datos personales, con y sin enlace); en `dry-run` no se llama a Telegram; sin configuración no se envía nada; un error de Telegram no rompe la escalada; no se avisa con `TOMADA_POR_AGENTE`. En el admin: apertura por `?hilo=` y retorno tras iniciar sesión, incluido el rechazo de rutas externas.
+- **Locales:** forzar una escalada con un webhook simulado y ver `[DRY-RUN] canal=TELEGRAM` en el log; abrir el enlace en el admin local, con y sin sesión iniciada.
+- **Envío real:** solo con tu autorización y hacia un grupo de prueba.
+
+### Decisiones tomadas sin consultar (se pueden cambiar)
+
+- El push a los administradores se mantiene.
+- Sin reintentos si Telegram falla.
+- Sin aviso cuando un agente toma la conversación.
+- Nombre de la variable del panel: `URL_PANEL_ADMIN`.
+
+Esfuerzo estimado: medio día.
