@@ -252,7 +252,7 @@ Esfuerzo estimado: 7–9 días.
 
 ## W2 – Aviso por Telegram e interruptores de la coordinación
 
-> **Estado:** el aviso por Telegram se aprobó el 11 dic 2026. Ese mismo día el responsable pidió añadir tres interruptores en el panel; el diseño completo está pendiente de aprobación.
+> **Estado:** aprobado el 11 dic 2026 (primero el aviso por Telegram y después, el mismo día, los tres interruptores). El bot anterior de Baileys queda fuera: se eliminará en un trabajo aparte.
 
 ### Por qué
 
@@ -274,6 +274,7 @@ Esfuerzo estimado: 7–9 días.
 - Avisos de Telegram para otros eventos.
 - Un interruptor propio para la IA. Su costo es mínimo frente al de las plantillas (sección «Costo estimado» de W1).
 - Cambiar desde el panel el canal técnico (`COORDINACION_ENTREGA_CANAL`).
+- El bot anterior de Baileys (`confirmacion-entrega`). El responsable decidió eliminarlo (para eso se adopta WhatsApp Cloud API); W2 no lo toca y su eliminación es un trabajo aparte.
 
 ### No debe pasar
 
@@ -309,26 +310,24 @@ Esfuerzo estimado: 7–9 días.
 
 ### Comportamiento
 
-Hay un punto único que decide si se escribe al destinatario de un paquete, con el mismo criterio para los dos canales. Se escribe solo si se cumplen estas condiciones:
+Hay un punto único en `coordinacion-entrega` que decide si se escribe al destinatario de un paquete. Se escribe solo si se cumplen las cuatro condiciones:
 
-1. `COORDINACION_ENTREGA_CANAL` permite un canal (`cloud-api` o `baileys`).
+1. `COORDINACION_ENTREGA_CANAL = cloud-api`.
 2. `whatsappActivo = true`.
 3. El vendedor del paquete tiene `coordinacionWhatsappActiva = true`.
-4. **Solo para `cloud-api`:** el vendedor declaró el consentimiento (`contactoWhatsappAutorizadoEn`). Es la comprobación que ya hace hoy `iniciarParaPedido`.
+4. El vendedor declaró el consentimiento (`contactoWhatsappAutorizadoEn`). Esta comprobación ya existe en `iniciarParaPedido`.
 
-El bot anterior de Baileys (`ConfirmacionEntregaServicio.iniciarConversacion`) nunca ha comprobado el consentimiento y **sigue sin hacerlo**: exigirlo dejaría de escribir a los destinatarios de los vendedores que aún no hicieron esa declaración, que es nueva, y cambiaría lo que hoy funciona en producción. Las condiciones 2 y 3 sí se aplican a Baileys, porque el responsable quiere poder apagar los mensajes a destinatarios en general y por vendedor, sea cual sea el canal.
-
-El punto único vive en un servicio de ajustes que usan los dos módulos (`coordinacion-entrega` y `confirmacion-entrega`). Ese servicio solo lee y escribe los ajustes y no depende de ninguno de los dos.
+Los ajustes se leen y escriben desde un servicio propio dentro de `coordinacion-entrega`, que usan también los efectos (aviso por Telegram) y el controlador del panel.
 
 **WhatsApp general apagado:**
 
-- **Paquetes recogidos a partir de ese momento:** no se abre conversación ni con el bot nuevo (`iniciarParaPedido` devuelve un resultado nuevo, `PAUSADA`, antes de cualquier otra comprobación) ni con el de Baileys (`confirmacion-entrega.listener.ts`). Tampoco se suman a una conversación que ya esté abierta para el mismo destinatario.
+- **Paquetes recogidos a partir de ese momento:** no se abre conversación (`iniciarParaPedido` devuelve un resultado nuevo, `PAUSADA`, antes de cualquier otra comprobación). Tampoco se suman a una conversación que ya esté abierta para el mismo destinatario.
 - **Conversaciones ya abiertas:** no se envían recordatorios. En `procesarVencimientos`, el recordatorio se marca como hecho sin enviarse, así que al volver a encender no sale tarde. Si la persona responde, se le sigue atendiendo (mensajes dentro de la ventana de 24 h, sin plantilla) y la conversación se cierra por tiempo como siempre.
 - **Inicio manual desde el panel** (`POST /coordinacion-entrega/pedidos/:pedidoId/iniciar`): se rechaza con `COORDINACION_PAUSADA` y un mensaje claro.
 
 **Vendedor apagado:**
 
-- Sus paquetes recogidos a partir de ese momento se tratan como hoy los de un vendedor sin consentimiento: no se escribe al destinatario y no se suman a una conversación abierta. El resultado nuevo es `VENDEDOR_PAUSADO`, aparte de `SIN_CONSENTIMIENTO`, para que se distinga en el log. En Baileys, no se inicia la conversación de ese paquete.
+- Sus paquetes recogidos a partir de ese momento se tratan como hoy los de un vendedor sin consentimiento: no se escribe al destinatario y no se suman a una conversación abierta. El resultado nuevo es `VENDEDOR_PAUSADO`, aparte de `SIN_CONSENTIMIENTO`, para que se distinga en el log.
 - Las conversaciones ya abiertas siguen su curso, incluido el recordatorio. Pueden mezclar paquetes de varios vendedores, y cortar a medias confundiría al destinatario.
 - El inicio manual desde el panel se rechaza con `VENDEDOR_PAUSADO`.
 
@@ -384,7 +383,7 @@ Las rutas por vendedor usan el id del usuario, que es el que ya maneja el panel 
 ### Admin
 
 - **«Configuración»:** sección nueva «Coordinación de entregas» con los dos interruptores generales, su último cambio y el botón «Enviar aviso de prueba».
-  - Si `canalServidor` es `apagado`, el interruptor de WhatsApp aparece deshabilitado con el texto «Apagado en el servidor (COORDINACION_ENTREGA_CANAL)».
+  - Si `canalServidor` no es `cloud-api`, el interruptor de WhatsApp aparece deshabilitado con el texto «El servidor no usa WhatsApp Cloud API (COORDINACION_ENTREGA_CANAL = {valor})».
   - Si Telegram no está configurado, se indica «Falta configurar el bot en el servidor» y el botón de prueba queda deshabilitado.
   - Apagar WhatsApp pide confirmación: «Los paquetes recogidos desde ahora no recibirán mensajes y no se enviarán recordatorios. ¿Apagar?».
 - **«Usuarios» › detalle de un vendedor:** dentro de la tarjeta «Perfil de vendedor», el interruptor «Coordinación por WhatsApp», la línea «El vendedor autorizó el contacto: Sí (fecha) / No» y el último cambio.
@@ -419,7 +418,6 @@ Usuarios › Detalle del vendedor › Perfil de vendedor
 - **Unitarias (backend):**
   - Las cuatro condiciones para escribir, en sus combinaciones.
   - `PAUSADA` y `VENDEDOR_PAUSADO` en `iniciarParaPedido` y en el inicio manual.
-  - El bot de Baileys no inicia con WhatsApp general apagado ni con el vendedor apagado, y sigue iniciando para un vendedor sin consentimiento.
   - El recordatorio se marca sin enviarse con WhatsApp general apagado y no sale al volver a encender.
   - Telegram: texto sin datos personales, con y sin enlace; no se envía con `telegramActivo = false`, ni en `dry-run`, ni sin configuración, ni con `TOMADA_POR_AGENTE`; un error de Telegram no rompe la escalada.
   - Auditoría solo cuando el valor cambia.
@@ -438,7 +436,6 @@ Usuarios › Detalle del vendedor › Perfil de vendedor
 - Sin reintentos si Telegram falla.
 - Sin aviso cuando un agente toma la conversación.
 - Nombre de la variable del panel: `URL_PANEL_ADMIN`.
-- Los interruptores general y por vendedor también detienen el bot anterior de Baileys; el requisito de consentimiento sigue siendo solo del bot nuevo.
 - Con WhatsApp general apagado, las conversaciones abiertas no reciben recordatorio, pero sí respuestas si la persona escribe.
 - El interruptor por vendedor solo afecta a paquetes nuevos.
 - El inicio manual desde el panel respeta los interruptores.
