@@ -250,41 +250,99 @@ Esfuerzo estimado: 7–9 días.
 
 ---
 
-## W2 – Aviso por Telegram cuando una coordinación pasa a una persona
+## W2 – Aviso por Telegram e interruptores de la coordinación
 
-> **Estado:** propuesto el 11 dic 2026, pendiente de aprobación.
+> **Estado:** el aviso por Telegram se aprobó el 11 dic 2026. Ese mismo día el responsable pidió añadir tres interruptores en el panel; el diseño completo está pendiente de aprobación.
 
-**Por qué.** Nadie vigila la bandeja «Coordinación de entregas» todo el día. Cuando el bot de W1 pasa una conversación a una persona, hoy se avisa a los administradores con un push, que solo llega a quien tenga un dispositivo registrado; los administradores usan el panel web, así que en la práctica puede no llegarle a nadie. Se quiere un aviso en un grupo de Telegram del equipo para que quien esté libre la atienda sin tener el panel abierto.
+### Por qué
 
-**Objetivo.** Un mensaje en un grupo de Telegram cada vez que una coordinación pasa a una persona, con un enlace que abre esa conversación en el panel.
+- **Nadie vigila la bandeja «Coordinación de entregas» todo el día.** Cuando el bot de W1 pasa una conversación a una persona, hoy se avisa a los administradores con un push, que solo llega a quien tenga un dispositivo registrado; los administradores usan el panel web, así que en la práctica puede no llegarle a nadie. Se quiere un aviso en un grupo de Telegram del equipo para que quien esté libre la atienda sin tener el panel abierto.
+- **El costo debe poder cortarse sin tocar el servidor.** Si las plantillas de WhatsApp salen caras, el responsable quiere apagar la coordinación desde el panel, para todos o para vendedores concretos, y también apagar los avisos de Telegram.
 
-**Fuera de alcance.**
+### Objetivos
+
+1. Un mensaje en un grupo de Telegram cada vez que una coordinación pasa a una persona, con un enlace que abre esa conversación en el panel.
+2. Tres interruptores en el panel, solo para administradores, cada uno con registro de quién lo cambió y cuándo:
+   - **WhatsApp a destinatarios**, general.
+   - **Coordinación por WhatsApp**, por vendedor.
+   - **Avisos por Telegram**, general.
+
+### Fuera de alcance
 
 - Responder al destinatario desde Telegram. Descartado por el responsable: se responde desde el panel.
 - Que el bot resuelva dudas libres con IA. Se mantiene la regla de W1: los textos del bot son fijos.
 - Avisos de Telegram para otros eventos.
+- Un interruptor propio para la IA. Su costo es mínimo frente al de las plantillas (sección «Costo estimado» de W1).
+- Cambiar desde el panel el canal técnico (`COORDINACION_ENTREGA_CANAL`).
 
-**No debe pasar.**
+### No debe pasar
 
 - Datos personales del destinatario en Telegram (nombre, teléfono, dirección): es un servicio externo.
 - Un envío real desde el entorno local.
 - Que un fallo de Telegram afecte la coordinación.
+- Que el interruptor del administrador modifique la declaración de consentimiento del vendedor. Son dos cosas distintas y se guardan aparte.
+- Que al encender de nuevo un interruptor salgan recordatorios atrasados.
 
 ### Enfoques considerados
 
 | Enfoque | Qué implica | Decisión |
 |---|---|---|
-| Envío directo desde el backend | Una llamada a la API de Telegram en el mismo punto donde hoy se avisa por push. Dos variables de configuración | **Elegido** |
-| Canal nuevo `TELEGRAM` en el sistema de notificaciones | Migración del tipo `CanalNotificacion` y un aviso por usuario; el grupo no es un usuario | Descartado: más trabajo y encaja mal |
-| Herramienta externa (n8n, Zapier) que vigile la base | Otro servicio que mantener y con acceso a los datos | Descartado |
+| Aviso: envío directo desde el backend | Una llamada a la API de Telegram en el mismo punto donde hoy se avisa por push | **Elegido** |
+| Aviso: canal nuevo `TELEGRAM` en el sistema de notificaciones | Migración de `CanalNotificacion` y un aviso por usuario; el grupo no es un usuario | Descartado: más trabajo y encaja mal |
+| Aviso: herramienta externa (n8n, Zapier) que vigile la base | Otro servicio que mantener y con acceso a los datos | Descartado |
+| Interruptores: tabla en la base editada desde el panel | Una tabla de una sola fila para los generales y una columna en `perfiles_vendedor` | **Elegido** |
+| Interruptores: variables de entorno | Exigen editar el servidor y reiniciar: justo lo que se quiere evitar | Descartado |
+| Interruptores: banderas en Redis | Se pierden si se vacía Redis; sin historial | Descartado |
 
-### Cuándo se envía
+### Datos (una migración, solo añade)
 
-En los mismos puntos que hoy llaman a `avisarEscalada` (`efectos-coordinacion.servicio.ts`), es decir, con cualquier motivo de escalada: pidió una persona, no se le entendió, ubicación fuera de cobertura o en otra zona, ubicación no leída, fecha no válida, indicaciones distintas por paquete, respuesta después del cierre y error interno. Un aviso por escalada.
+- **Tabla nueva `ajustes_coordinacion`** (modelo `AjustesCoordinacion`), con una sola fila de `id = 'global'` que crea la propia migración:
+  - `whatsappActivo` (booleano, por defecto `true`).
+  - `telegramActivo` (booleano, por defecto `true`).
+  - `actualizadoEn`.
+- **Columna nueva en `perfiles_vendedor`:** `coordinacionWhatsappActiva` (booleano, por defecto `true`). Es independiente de `contactoWhatsappAutorizadoEn`, que sigue siendo la declaración del vendedor.
+- **Quién y cuándo:** no se guarda en estas tablas, sino en `RegistroAuditoria` mediante `AuditoriaServicio.registrar`:
+  - Acciones `COORDINACION_WHATSAPP_GENERAL`, `COORDINACION_TELEGRAM_GENERAL` y `COORDINACION_WHATSAPP_VENDEDOR`.
+  - En `metadatos`, `{ activo: boolean }`; para la de vendedor, `entidadId` es el id del perfil.
+  - El panel muestra el último registro de cada acción como «Último cambio».
+- **Sin la fila `global`** (base sin migrar del todo), todo se considera encendido. Es el comportamiento de hoy.
+
+### Comportamiento
+
+Hay un punto único que decide si se escribe al destinatario de un paquete, con el mismo criterio para los dos canales. Se escribe solo si se cumplen estas condiciones:
+
+1. `COORDINACION_ENTREGA_CANAL` permite un canal (`cloud-api` o `baileys`).
+2. `whatsappActivo = true`.
+3. El vendedor del paquete tiene `coordinacionWhatsappActiva = true`.
+4. **Solo para `cloud-api`:** el vendedor declaró el consentimiento (`contactoWhatsappAutorizadoEn`). Es la comprobación que ya hace hoy `iniciarParaPedido`.
+
+El bot anterior de Baileys (`ConfirmacionEntregaServicio.iniciarConversacion`) nunca ha comprobado el consentimiento y **sigue sin hacerlo**: exigirlo dejaría de escribir a los destinatarios de los vendedores que aún no hicieron esa declaración, que es nueva, y cambiaría lo que hoy funciona en producción. Las condiciones 2 y 3 sí se aplican a Baileys, porque el responsable quiere poder apagar los mensajes a destinatarios en general y por vendedor, sea cual sea el canal.
+
+El punto único vive en un servicio de ajustes que usan los dos módulos (`coordinacion-entrega` y `confirmacion-entrega`). Ese servicio solo lee y escribe los ajustes y no depende de ninguno de los dos.
+
+**WhatsApp general apagado:**
+
+- **Paquetes recogidos a partir de ese momento:** no se abre conversación ni con el bot nuevo (`iniciarParaPedido` devuelve un resultado nuevo, `PAUSADA`, antes de cualquier otra comprobación) ni con el de Baileys (`confirmacion-entrega.listener.ts`). Tampoco se suman a una conversación que ya esté abierta para el mismo destinatario.
+- **Conversaciones ya abiertas:** no se envían recordatorios. En `procesarVencimientos`, el recordatorio se marca como hecho sin enviarse, así que al volver a encender no sale tarde. Si la persona responde, se le sigue atendiendo (mensajes dentro de la ventana de 24 h, sin plantilla) y la conversación se cierra por tiempo como siempre.
+- **Inicio manual desde el panel** (`POST /coordinacion-entrega/pedidos/:pedidoId/iniciar`): se rechaza con `COORDINACION_PAUSADA` y un mensaje claro.
+
+**Vendedor apagado:**
+
+- Sus paquetes recogidos a partir de ese momento se tratan como hoy los de un vendedor sin consentimiento: no se escribe al destinatario y no se suman a una conversación abierta. El resultado nuevo es `VENDEDOR_PAUSADO`, aparte de `SIN_CONSENTIMIENTO`, para que se distinga en el log. En Baileys, no se inicia la conversación de ese paquete.
+- Las conversaciones ya abiertas siguen su curso, incluido el recordatorio. Pueden mezclar paquetes de varios vendedores, y cortar a medias confundiría al destinatario.
+- El inicio manual desde el panel se rechaza con `VENDEDOR_PAUSADO`.
+
+**Telegram apagado:** no sale el aviso; el push a los administradores sigue igual.
+
+**Lectura de los interruptores:** se leen de la base en cada uso, sin caché. Los eventos son pocos (un paquete recogido, una escalada, un recordatorio) y así un cambio en el panel aplica al instante en todas las instancias del backend.
+
+### Aviso por Telegram
+
+**Cuándo se envía.** En los mismos puntos que hoy llaman a `avisarEscalada` (`efectos-coordinacion.servicio.ts`), es decir, con cualquier motivo de escalada: pidió una persona, no se le entendió, ubicación fuera de cobertura o en otra zona, ubicación no leída, fecha no válida, indicaciones distintas por paquete, respuesta después del cierre y error interno. Un aviso por escalada, solo si `telegramActivo = true`.
 
 No se envía cuando un agente toma la conversación desde el panel (`TOMADA_POR_AGENTE`): ya hay alguien atendiendo. Hoy ese caso tampoco avisa por push.
 
-### Texto del aviso
+**Texto:**
 
 ```
 🔔 Coordinación de entrega: requiere atención
@@ -297,33 +355,82 @@ Abrir conversación: {URL_PANEL_ADMIN}/coordinacion-entregas?hilo={id del hilo}
 - Si `URL_PANEL_ADMIN` está vacía, se omite la línea del enlace.
 - Texto plano, sin vista previa del enlace.
 
-### Backend
+**Envío:**
 
 - Servicio nuevo con un único método para enviar un texto al grupo del equipo: `POST https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage` con `chat_id` y `text`, y un tiempo máximo corto.
 - Antes de enviar pasa por `CompuertaSalienteServicio` con un canal nuevo `TELEGRAM` en `CanalSaliente`. Con `MODO_SALIENTE=dry-run` registra `[DRY-RUN] canal=TELEGRAM … NO enviado` y no sale nada.
 - Sin `TELEGRAM_BOT_TOKEN` o sin `TELEGRAM_CHAT_ID` no hace nada; lo advierte una vez en el log al arrancar.
 - Si Telegram falla, se registra en el log y no se reintenta ni se propaga el error. La conversación sigue apareciendo arriba en la bandeja.
-- `avisarEscalada` mantiene el push actual y además llama a Telegram.
-- Variables nuevas, opcionales, en `esquema-validacion.ts` y `.env.example`: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` y `URL_PANEL_ADMIN`. `FRONTEND_URL` no sirve para el enlace: hoy es la lista de orígenes permitidos por CORS.
-- Entorno local: el preflight exige `TELEGRAM_BOT_TOKEN` vacío, igual que con WhatsApp. La guardia de red ya bloquea `api.telegram.org`.
+
+**Aviso de prueba.** `POST /coordinacion-entrega/ajustes/telegram/prueba` envía «✅ Prueba de avisos de Rapix: el bot y el grupo están bien configurados.» y responde si salió:
+
+- `{ enviado: true }`.
+- `{ enviado: false, motivo: 'SIN_CONFIGURAR' | 'SIMULADO' | 'ERROR' }`.
+
+Este envío no depende de `telegramActivo`, para poder probar antes de encender.
+
+### API (todo con rol `ADMIN`, en `CoordinacionEntregaControlador`)
+
+| Método y ruta | Cuerpo | Respuesta |
+|---|---|---|
+| `GET /coordinacion-entrega/ajustes` | — | `whatsappActivo`, `telegramActivo`, `canalServidor` (valor de `COORDINACION_ENTREGA_CANAL`), `telegramConfigurado` (hay token y chat), y para cada interruptor general su último cambio (`{ usuario, fecha }` o `null`) |
+| `PATCH /coordinacion-entrega/ajustes` | `{ whatsappActivo?: boolean, telegramActivo?: boolean }`, al menos uno | Los ajustes actualizados. Se audita cada interruptor que cambió de valor; si no cambia, no se audita |
+| `POST /coordinacion-entrega/ajustes/telegram/prueba` | — | `{ enviado, motivo? }` |
+| `GET /coordinacion-entrega/vendedores/:usuarioId` | — | `{ activa, consentimiento: { autorizado, autorizadoEn }, ultimoCambio }`. 404 si no es vendedor |
+| `PATCH /coordinacion-entrega/vendedores/:usuarioId` | `{ activa: boolean }` | Lo mismo que el `GET`. Se audita si cambia |
+
+Las rutas por vendedor usan el id del usuario, que es el que ya maneja el panel en «Usuarios».
 
 ### Admin
 
-- «Coordinación de entregas» lee `?hilo=<id>` al cargar y abre esa conversación. Si el hilo no existe, muestra un aviso y deja la bandeja normal.
-- Hoy la guardia de autenticación manda a «Iniciar sesión» y, al entrar, se pierde la página pedida. Se guarda la ruta en `?retorno=` y, tras iniciar sesión, se vuelve a ella. Solo se aceptan rutas internas (empiezan con `/` y no con `//`) para no permitir redirecciones a otros sitios.
+- **«Configuración»:** sección nueva «Coordinación de entregas» con los dos interruptores generales, su último cambio y el botón «Enviar aviso de prueba».
+  - Si `canalServidor` es `apagado`, el interruptor de WhatsApp aparece deshabilitado con el texto «Apagado en el servidor (COORDINACION_ENTREGA_CANAL)».
+  - Si Telegram no está configurado, se indica «Falta configurar el bot en el servidor» y el botón de prueba queda deshabilitado.
+  - Apagar WhatsApp pide confirmación: «Los paquetes recogidos desde ahora no recibirán mensajes y no se enviarán recordatorios. ¿Apagar?».
+- **«Usuarios» › detalle de un vendedor:** dentro de la tarjeta «Perfil de vendedor», el interruptor «Coordinación por WhatsApp», la línea «El vendedor autorizó el contacto: Sí (fecha) / No» y el último cambio.
+- **«Coordinación de entregas»:**
+  - Franja de aviso arriba cuando WhatsApp general está apagado: «La coordinación por WhatsApp está apagada desde Configuración».
+  - Lee `?hilo=<id>` al cargar y abre esa conversación. Si el hilo no existe, muestra un aviso y deja la bandeja normal.
+- **Inicio de sesión:** hoy la guardia de autenticación manda a «Iniciar sesión» y, al entrar, se pierde la página pedida. Se guarda la ruta en `?retorno=` y, tras iniciar sesión, se vuelve a ella. Solo se aceptan rutas internas (empiezan con `/` y no con `//`) para no permitir redirecciones a otros sitios.
 
-### Configuración (la haces tú)
+```
+Configuración › Coordinación de entregas
+  WhatsApp a destinatarios   [● Encendido]   Último cambio: Ana, 11/12 21:30
+  Avisos por Telegram        [○ Apagado ]    [Enviar aviso de prueba]
+
+Usuarios › Detalle del vendedor › Perfil de vendedor
+  Coordinación por WhatsApp  [● Encendida]   El vendedor autorizó el contacto: Sí (05/12)
+```
+
+### Configuración en el servidor
+
+- Variables nuevas, opcionales, en `esquema-validacion.ts` y `.env.example`: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` y `URL_PANEL_ADMIN` (la dirección del panel, sin barra al final). `FRONTEND_URL` no sirve para el enlace: hoy es la lista de orígenes permitidos por CORS.
+- **Entorno local:** el preflight exige `TELEGRAM_BOT_TOKEN` vacío, igual que con WhatsApp. La guardia de red ya bloquea `api.telegram.org`.
+
+**Lo que haces tú:**
 
 1. Crear el bot con @BotFather y copiar su token.
 2. Crear el grupo del equipo y añadir el bot.
 3. Obtener el identificador del grupo (`chat_id`). Puedo sacarlo con la API de Telegram una vez que alguien escriba en el grupo.
-4. En el servidor de producción: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` y `URL_PANEL_ADMIN` (la dirección del panel, sin barra al final).
+4. Poner las tres variables en producción y aplicar la migración.
 
 ### Pruebas
 
-- **Unitarias:** texto del aviso (sin datos personales, con y sin enlace); en `dry-run` no se llama a Telegram; sin configuración no se envía nada; un error de Telegram no rompe la escalada; no se avisa con `TOMADA_POR_AGENTE`. En el admin: apertura por `?hilo=` y retorno tras iniciar sesión, incluido el rechazo de rutas externas.
-- **Locales:** forzar una escalada con un webhook simulado y ver `[DRY-RUN] canal=TELEGRAM` en el log; abrir el enlace en el admin local, con y sin sesión iniciada.
-- **Envío real:** solo con tu autorización y hacia un grupo de prueba.
+- **Unitarias (backend):**
+  - Las cuatro condiciones para escribir, en sus combinaciones.
+  - `PAUSADA` y `VENDEDOR_PAUSADO` en `iniciarParaPedido` y en el inicio manual.
+  - El bot de Baileys no inicia con WhatsApp general apagado ni con el vendedor apagado, y sigue iniciando para un vendedor sin consentimiento.
+  - El recordatorio se marca sin enviarse con WhatsApp general apagado y no sale al volver a encender.
+  - Telegram: texto sin datos personales, con y sin enlace; no se envía con `telegramActivo = false`, ni en `dry-run`, ni sin configuración, ni con `TOMADA_POR_AGENTE`; un error de Telegram no rompe la escalada.
+  - Auditoría solo cuando el valor cambia.
+  - Sin la fila `global`, todo encendido.
+- **Unitarias (admin):** interruptores y sus estados deshabilitados, confirmación al apagar, apertura por `?hilo=`, y retorno tras iniciar sesión, incluido el rechazo de rutas externas.
+- **Locales, con peticiones reales** (regla del proyecto para endpoints nuevos):
+  - Los cinco endpoints, con sus validaciones, el 401 sin sesión y el 403 con rol distinto de `ADMIN`.
+  - Forzar una escalada con un webhook simulado y ver `[DRY-RUN] canal=TELEGRAM` en el log.
+  - Apagar WhatsApp general y comprobar que un paquete recogido no abre conversación.
+  - Revisar las tres pantallas del admin.
+- **Envío real a Telegram:** solo con tu autorización y hacia un grupo de prueba.
 
 ### Decisiones tomadas sin consultar (se pueden cambiar)
 
@@ -331,5 +438,11 @@ Abrir conversación: {URL_PANEL_ADMIN}/coordinacion-entregas?hilo={id del hilo}
 - Sin reintentos si Telegram falla.
 - Sin aviso cuando un agente toma la conversación.
 - Nombre de la variable del panel: `URL_PANEL_ADMIN`.
+- Los interruptores general y por vendedor también detienen el bot anterior de Baileys; el requisito de consentimiento sigue siendo solo del bot nuevo.
+- Con WhatsApp general apagado, las conversaciones abiertas no reciben recordatorio, pero sí respuestas si la persona escribe.
+- El interruptor por vendedor solo afecta a paquetes nuevos.
+- El inicio manual desde el panel respeta los interruptores.
+- El aviso de prueba de Telegram funciona aunque los avisos estén apagados.
+- Sin caché de los interruptores.
 
-Esfuerzo estimado: medio día.
+Esfuerzo estimado: día y medio.
