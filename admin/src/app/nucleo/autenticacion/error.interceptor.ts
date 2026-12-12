@@ -5,11 +5,14 @@ import { Router } from "@angular/router";
 import { catchError, switchMap, throwError } from "rxjs";
 
 import { AutenticacionServicio } from "./autenticacion.servicio";
+import { rutaRetornoSegura } from "./ruta-retorno";
 
 /**
- * En 401 intenta refrescar el token una vez. Si el refresh falla,
- * limpia la sesión y redirige a /iniciar-sesion. Si el 401 viene
- * del propio endpoint de refresh, no reintenta para evitar loop.
+ * En 401 intenta refrescar el token una vez (una sola renovación aunque
+ * fallen varias peticiones a la vez). Si el refresh falla, limpia la sesión
+ * y redirige a /iniciar-sesion con `?retorno=` para volver a la página en la
+ * que estaba (p. ej. el enlace de un aviso). Si el 401 viene del propio
+ * endpoint de refresh, no reintenta para evitar loop.
  */
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AutenticacionServicio);
@@ -34,10 +37,16 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
             });
             return next(reintento);
           }),
-          catchError((errorRefresh) => {
+          catchError(() => {
             auth.cerrarSesion();
-            router.navigate(["/iniciar-sesion"]);
-            return throwError(() => errorRefresh);
+            const retorno = rutaRetornoSegura(router.url);
+            router.navigate(
+              ["/iniciar-sesion"],
+              retorno ? { queryParams: { retorno } } : {},
+            );
+            // Se propaga el 401 original: quien hizo la petición sabe así que
+            // la sesión terminó (el error del refresco suele ser un 400).
+            return throwError(() => error);
           }),
         );
       }

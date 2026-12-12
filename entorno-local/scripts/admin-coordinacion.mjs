@@ -312,6 +312,30 @@ try {
     comprobar('tras iniciar sesión vuelve y abre la conversación del enlace',
       urlFinal.pathname === '/coordinacion-entregas' && !urlFinal.searchParams.has('hilo'), anonima.url());
     if (carpeta) await anonima.screenshot({ path: path.join(carpeta, 'w2-admin-enlace-hilo.png') });
+    // Sesión guardada pero caducada (tokens que el backend ya no acepta): la
+    // guardia deja pasar, el API responde 401, falla la renovación y el
+    // interceptor lleva a iniciar sesión con la página del enlace como retorno.
+    await anonima.evaluate((usuario) => {
+      localStorage.setItem('delivery.tokenAcceso', 'caducado');
+      localStorage.setItem('delivery.tokenRefresco', 'caducado');
+      localStorage.setItem('delivery.usuario', JSON.stringify(usuario));
+    }, sesion.usuario);
+    await anonima.goto(`${ADMIN}/coordinacion-entregas?hilo=${hiloEnlace.id}`, { waitUntil: 'networkidle2', timeout: 60000 });
+    await anonima.waitForSelector('input[formcontrolname=email]', { timeout: 30000 });
+    await sinCarga(anonima);
+    const urlCaducada = new URL(anonima.url());
+    comprobar('con la sesión guardada caducada, el enlace también lleva al inicio de sesión con la página guardada',
+      urlCaducada.pathname === '/iniciar-sesion' && urlCaducada.searchParams.get('retorno') === `/coordinacion-entregas?hilo=${hiloEnlace.id}`, anonima.url());
+    await anonima.$eval('input[formcontrolname=email]', (campo) => { campo.focus(); campo.select(); });
+    await anonima.type('input[formcontrolname=email]', 'admin.prueba@example.com');
+    await anonima.$eval('input[formcontrolname=contrasena]', (campo) => { campo.focus(); campo.select(); });
+    await anonima.type('input[formcontrolname=contrasena]', process.env.RAPIX_PRUEBA_CONTRASENA ?? 'Prueba123!');
+    await anonima.click('button[type=submit]');
+    await anonima.waitForSelector('.conversacion .mensaje', { timeout: 30000 });
+    comprobar('y tras iniciar sesión abre la conversación del enlace', new URL(anonima.url()).pathname === '/coordinacion-entregas', anonima.url());
+    await anonima.keyboard.press('Escape');
+    await pausa(800);
+
     await anonima.goto(`${ADMIN}/iniciar-sesion?retorno=//otro.sitio/x`, { waitUntil: 'networkidle2', timeout: 60000 });
     await pausa(1500);
     comprobar('un retorno a otro sitio se ignora (va al tablero)', new URL(anonima.url()).pathname === '/tablero', anonima.url());

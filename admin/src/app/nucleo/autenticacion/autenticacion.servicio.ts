@@ -1,7 +1,7 @@
 import { HttpClient } from "@angular/common/http";
 import { Injectable, computed, inject, signal } from "@angular/core";
 
-import { Observable, tap } from "rxjs";
+import { Observable, finalize, shareReplay, tap } from "rxjs";
 
 import { environment } from "../../../environments/environment";
 import { RespuestaSesion, Usuario } from "../modelos/usuario.modelo";
@@ -48,13 +48,26 @@ export class AutenticacionServicio {
     this.limpiarSesion();
   }
 
+  /**
+   * Renueva la sesión con el token de refresco. Si ya hay una renovación en
+   * curso, devuelve esa: el backend revoca el token de refresco en su primer
+   * uso, así que dos renovaciones simultáneas (varias peticiones con 401 a la
+   * vez) harían fallar la segunda y cerrarían la sesión.
+   */
   refrescar(): Observable<RespuestaSesion> {
-    return this.http
+    this.refrescoEnCurso ??= this.http
       .post<RespuestaSesion>(`${this.base}/autenticacion/refrescar`, {
         tokenRefresco: this.tokenRefresco,
       })
-      .pipe(tap((respuesta) => this.guardarSesion(respuesta)));
+      .pipe(
+        tap((respuesta) => this.guardarSesion(respuesta)),
+        finalize(() => (this.refrescoEnCurso = null)),
+        shareReplay({ bufferSize: 1, refCount: false }),
+      );
+    return this.refrescoEnCurso;
   }
+
+  private refrescoEnCurso: Observable<RespuestaSesion> | null = null;
 
   get tokenAcceso(): string | null {
     return localStorage.getItem(CLAVE_TOKEN_ACCESO);

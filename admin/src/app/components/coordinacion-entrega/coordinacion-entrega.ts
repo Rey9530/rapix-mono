@@ -63,19 +63,30 @@ export class CoordinacionEntrega implements OnInit {
 
   /**
    * Enlace del aviso de Telegram (`?hilo=<id>`): abre esa conversación. El
-   * parámetro se quita de la URL para que recargar no la vuelva a abrir.
+   * parámetro se quita de la URL una vez resuelto, para que recargar no la
+   * vuelva a abrir. Con un 401 (sesión caducada) no se toca: el interceptor
+   * lleva a iniciar sesión con esta dirección como retorno.
    */
   private abrirDesdeEnlace(hiloId: string): void {
+    this.servicio.detalle(hiloId).subscribe({
+      next: () => {
+        this.quitarParametroHilo();
+        this.abrirPorId(hiloId);
+      },
+      error: (e: { status?: number } | null) => {
+        if (e?.status === 401) return;
+        this.quitarParametroHilo();
+        this.toast.warning("No se encontró la conversación del aviso.");
+      },
+    });
+  }
+
+  private quitarParametroHilo(): void {
     this.router.navigate([], {
       relativeTo: this.ruta,
       queryParams: { hilo: null },
       queryParamsHandling: "merge",
       replaceUrl: true,
-    });
-    this.servicio.detalle(hiloId).subscribe({
-      next: () => this.abrirPorId(hiloId),
-      error: () =>
-        this.toast.warning("No se encontró la conversación del aviso."),
     });
   }
 
