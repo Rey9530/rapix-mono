@@ -1,9 +1,12 @@
-// Recorre en el ADMIN local la pantalla «Coordinación de entregas» (W1) con la
-// cuenta de prueba, en un navegador sin interfaz, y comprueba lo que ve y hace
-// un administrador:
+// Recorre en el ADMIN local la pantalla «Coordinación de entregas» (W1) y los
+// interruptores de W2 con la cuenta de prueba, en un navegador sin interfaz, y
+// comprueba lo que ve y hace un administrador:
 //   · la bandeja, con las conversaciones que requieren atención arriba;
 //   · una conversación: mensajes, respuesta del agente y cierre;
-//   · el detalle de un pedido reprogramado: aviso «NO ENTREGAR HOY».
+//   · el detalle de un pedido reprogramado: aviso «NO ENTREGAR HOY»;
+//   · W2: interruptores en Configuración y en el detalle del vendedor, franja
+//     de aviso en la bandeja, y el enlace `?hilo=` sin sesión (vuelve tras
+//     iniciar sesión y abre la conversación).
 //
 // Antes hay que dejar datos de prueba (inventados):
 //   python -I entorno-local/scripts/probar-coordinacion-entrega.py --conservar
@@ -207,6 +210,120 @@ try {
     await pausa(1500);
     const final = await api(`/pedidos/${pedido.id}`);
     comprobar('«Reprogramar entrega» guarda la fecha y vuelve el aviso', (final.entregaReprogramadaPara ?? '').startsWith(dia) && (await texto('.alert.alert-danger')).length === 1, final.entregaReprogramadaPara);
+  }
+
+  console.log('5) Interruptores (W2)');
+  // La plantilla del panel tapa la página con una animación de carga unos
+  // instantes tras navegar: hay que esperar a que se quite antes de pulsar.
+  const sinCarga = async (p = pagina) => {
+    await p.waitForFunction(
+      () => {
+        const capa = document.querySelector('.loader-wrapper');
+        if (!capa) return true;
+        const estilo = getComputedStyle(capa);
+        return estilo.display === 'none' || estilo.visibility === 'hidden' || estilo.opacity === '0';
+      },
+      { timeout: 30000 },
+    );
+    await pausa(300);
+  };
+  const leerAjustes = () => api('/coordinacion-entrega/ajustes');
+  const previos = await leerAjustes();
+  await pagina.goto(`${ADMIN}/configuracion`, { waitUntil: 'networkidle2', timeout: 60000 });
+  await pagina.waitForSelector('#interruptor-whatsapp', { timeout: 30000 });
+  await sinCarga();
+  const tarjetas = await texto('.card');
+  const seccion = tarjetas.find((c) => c.startsWith('Coordinación de entregas')) ?? '';
+  comprobar('Configuración tiene la sección «Coordinación de entregas»', seccion.includes('WhatsApp a destinatarios') && seccion.includes('Avisos por Telegram'), seccion.slice(0, 120));
+  comprobar('sin bot configurado lo dice y deshabilita la prueba',
+    seccion.includes('Falta configurar el bot en el servidor') &&
+      (await pagina.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Enviar aviso de prueba'))?.disabled)) === true);
+  if (previos.whatsappActivo) {
+    await pagina.click('#interruptor-whatsapp'); // el confirm() se acepta solo
+    await pausa(1500);
+  }
+  comprobar('apagar WhatsApp desde el interruptor lo guarda', (await leerAjustes()).whatsappActivo === false);
+  const seccionApagada = (await texto('.card')).find((c) => c.startsWith('Coordinación de entregas')) ?? '';
+  comprobar('muestra el último cambio con el administrador', /Último cambio: .+, \d{2}\/\d{2} \d{2}:\d{2}/.test(seccionApagada), seccionApagada.slice(0, 200));
+  if (carpeta) await pagina.screenshot({ path: path.join(carpeta, 'w2-admin-configuracion.png'), fullPage: true });
+
+  await pagina.goto(`${ADMIN}/coordinacion-entregas`, { waitUntil: 'networkidle2', timeout: 60000 });
+  await pagina.waitForSelector('tr.fila-hilo', { timeout: 30000 });
+  await sinCarga();
+  comprobar('la bandeja avisa de que WhatsApp está apagado',
+    (await texto('.alert.alert-warning')).some((a) => a.includes('La coordinación por WhatsApp está apagada desde Configuración')));
+  if (carpeta) await pagina.screenshot({ path: path.join(carpeta, 'w2-admin-bandeja-apagada.png') });
+  await pagina.goto(`${ADMIN}/configuracion`, { waitUntil: 'networkidle2', timeout: 60000 });
+  await pagina.waitForSelector('#interruptor-whatsapp', { timeout: 30000 });
+  await sinCarga();
+  await pagina.click('#interruptor-whatsapp');
+  await pausa(1500);
+  comprobar('encender WhatsApp no pide confirmación y lo guarda', (await leerAjustes()).whatsappActivo === true);
+
+  await pagina.goto(`${ADMIN}/usuarios`, { waitUntil: 'networkidle2', timeout: 60000 });
+  await pagina.waitForSelector('input[type=search]', { timeout: 30000 });
+  await sinCarga();
+  await pagina.type('input[type=search]', 'vendedor.prueba@example.com');
+  await pausa(1500);
+  await pagina.evaluate(() => {
+    const fila = [...document.querySelectorAll('tbody tr')].find((f) => f.textContent.includes('vendedor.prueba@example.com'));
+    [...(fila?.querySelectorAll('button') ?? [])].find((b) => b.textContent.includes('Ver'))?.click();
+  });
+  await pagina.waitForSelector('#interruptor-coordinacion-vendedor', { timeout: 15000 });
+  const idVendedor = (await api('/usuarios?busqueda=vendedor.prueba@example.com&limite=5')).datos?.find((u) => u.email === 'vendedor.prueba@example.com')?.id;
+  const vendedorAntes = await api(`/coordinacion-entrega/vendedores/${idVendedor}`);
+  const tarjetaVendedor = (await texto('.modal-body .card')).find((c) => c.startsWith('Perfil de vendedor')) ?? '';
+  const consentimientoEsperado = vendedorAntes.consentimiento.autorizado
+    ? /El vendedor autorizó el contacto: Sí \(\d{2}\/\d{2}\/\d{4}\)/
+    : /El vendedor autorizó el contacto: No/;
+  comprobar('el detalle del vendedor muestra el interruptor y su consentimiento',
+    tarjetaVendedor.includes('Coordinación por WhatsApp encendida') && consentimientoEsperado.test(tarjetaVendedor), tarjetaVendedor.slice(-200));
+  await pagina.click('#interruptor-coordinacion-vendedor');
+  await pausa(1500);
+  const vendedor = await api(`/coordinacion-entrega/vendedores/${idVendedor}`);
+  comprobar('apagar al vendedor desde su detalle lo guarda y no toca el consentimiento',
+    vendedor.activa === false && JSON.stringify(vendedor.consentimiento) === JSON.stringify(vendedorAntes.consentimiento), JSON.stringify(vendedor));
+  if (carpeta) await pagina.screenshot({ path: path.join(carpeta, 'w2-admin-vendedor.png') });
+  await pagina.click('#interruptor-coordinacion-vendedor');
+  await pausa(1500);
+  comprobar('y volver a encenderlo', (await api(`/coordinacion-entrega/vendedores/${idVendedor}`)).activa === true);
+
+  // Enlace del aviso, sin sesión: pasa por el inicio de sesión y vuelve.
+  const hiloEnlace = (await api('/coordinacion-entrega?limite=100')).datos.find((h) => h.nombreDestinatario === CLIENTE);
+  const contexto = await instancia.createBrowserContext();
+  try {
+    const anonima = await contexto.newPage();
+    await anonima.setViewport({ width: 1400, height: 1000 });
+    await anonima.goto(`${ADMIN}/coordinacion-entregas?hilo=${hiloEnlace.id}`, { waitUntil: 'networkidle2', timeout: 60000 });
+    await anonima.waitForSelector('input[formcontrolname=email]', { timeout: 30000 });
+    await sinCarga(anonima);
+    const urlLogin = new URL(anonima.url());
+    comprobar('sin sesión, el enlace lleva al inicio de sesión con la página guardada',
+      urlLogin.pathname === '/iniciar-sesion' && urlLogin.searchParams.get('retorno') === `/coordinacion-entregas?hilo=${hiloEnlace.id}`, anonima.url());
+    // El formulario trae valores de ejemplo: se reemplazan.
+    await anonima.$eval('input[formcontrolname=email]', (campo) => { campo.focus(); campo.select(); });
+    await anonima.type('input[formcontrolname=email]', 'admin.prueba@example.com');
+    await anonima.$eval('input[formcontrolname=contrasena]', (campo) => { campo.focus(); campo.select(); });
+    await anonima.type('input[formcontrolname=contrasena]', process.env.RAPIX_PRUEBA_CONTRASENA ?? 'Prueba123!');
+    await anonima.click('button[type=submit]');
+    await anonima.waitForSelector('.conversacion .mensaje', { timeout: 30000 });
+    await sinCarga(anonima);
+    const urlFinal = new URL(anonima.url());
+    comprobar('tras iniciar sesión vuelve y abre la conversación del enlace',
+      urlFinal.pathname === '/coordinacion-entregas' && !urlFinal.searchParams.has('hilo'), anonima.url());
+    if (carpeta) await anonima.screenshot({ path: path.join(carpeta, 'w2-admin-enlace-hilo.png') });
+    await anonima.goto(`${ADMIN}/iniciar-sesion?retorno=//otro.sitio/x`, { waitUntil: 'networkidle2', timeout: 60000 });
+    await pausa(1500);
+    comprobar('un retorno a otro sitio se ignora (va al tablero)', new URL(anonima.url()).pathname === '/tablero', anonima.url());
+  } finally {
+    await contexto.close();
+  }
+  if (previos.whatsappActivo === false) {
+    await fetch(`${API}/coordinacion-entrega/ajustes`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sesion.tokenAcceso}` },
+      body: JSON.stringify({ whatsappActivo: false }),
+    });
   }
 } finally {
   await instancia.close();

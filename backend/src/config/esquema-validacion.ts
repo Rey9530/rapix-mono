@@ -155,6 +155,18 @@ export const esquemaValidacionEnv = Joi.object({
     .default('https://graph.facebook.com'),
   WHATSAPP_LISTA_BLANCA: Joi.string().optional().allow(''),
 
+  // Aviso por Telegram cuando una coordinación pasa a una persona (W2).
+  //   TELEGRAM_BOT_TOKEN: token del bot (@BotFather). Vacío → no se avisa.
+  //   TELEGRAM_CHAT_ID: identificador del grupo del equipo donde está el bot.
+  //   URL_PANEL_ADMIN: dirección del panel, sin barra final, para el enlace
+  //     a la conversación. No sirve FRONTEND_URL: es la lista de orígenes CORS.
+  TELEGRAM_BOT_TOKEN: Joi.string().optional().allow(''),
+  TELEGRAM_CHAT_ID: Joi.string().optional().allow(''),
+  URL_PANEL_ADMIN: Joi.string()
+    .uri({ scheme: ['http', 'https'] })
+    .optional()
+    .allow(''),
+
   // Interruptor global de envios salientes (push, correo, WhatsApp, SMS).
   // `dry-run` registra en el log lo que se habria enviado y no envia nada.
   // Sin valor: `real` solo si NODE_ENV=production; en cualquier otro entorno,

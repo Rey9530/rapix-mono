@@ -1,6 +1,6 @@
 import { CommonModule } from "@angular/common";
 import { Component, OnInit, computed, inject, signal } from "@angular/core";
-import { RouterModule } from "@angular/router";
+import { ActivatedRoute, Router, RouterModule } from "@angular/router";
 
 import { NgbModal } from "@ng-bootstrap/ng-bootstrap";
 import { ToastrService } from "ngx-toastr";
@@ -27,6 +27,8 @@ export class CoordinacionEntrega implements OnInit {
   private readonly servicio = inject(CoordinacionEntregaServicio);
   private readonly modal = inject(NgbModal);
   private readonly toast = inject(ToastrService);
+  private readonly ruta = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
   readonly estados = ESTADOS_COORDINACION;
   readonly etiqueta = ETIQUETA_ESTADO_COORDINACION;
@@ -40,6 +42,8 @@ export class CoordinacionEntrega implements OnInit {
   readonly mensajeError = signal<string | null>(null);
   readonly estado = signal<EstadoCoordinacion | undefined>(undefined);
   readonly pagina = signal(1);
+  /** Franja de aviso: coordinación por WhatsApp apagada desde Configuración. */
+  readonly whatsappApagado = signal(false);
   readonly totalGeneral = computed(() =>
     Object.values(this.totales()).reduce((suma, n) => suma + (n ?? 0), 0),
   );
@@ -49,6 +53,30 @@ export class CoordinacionEntrega implements OnInit {
 
   ngOnInit(): void {
     this.recargar();
+    this.servicio.ajustes().subscribe({
+      next: (a) => this.whatsappApagado.set(!a.whatsappActivo),
+      error: () => this.whatsappApagado.set(false),
+    });
+    const hilo = this.ruta.snapshot.queryParamMap.get("hilo");
+    if (hilo) this.abrirDesdeEnlace(hilo);
+  }
+
+  /**
+   * Enlace del aviso de Telegram (`?hilo=<id>`): abre esa conversación. El
+   * parámetro se quita de la URL para que recargar no la vuelva a abrir.
+   */
+  private abrirDesdeEnlace(hiloId: string): void {
+    this.router.navigate([], {
+      relativeTo: this.ruta,
+      queryParams: { hilo: null },
+      queryParamsHandling: "merge",
+      replaceUrl: true,
+    });
+    this.servicio.detalle(hiloId).subscribe({
+      next: () => this.abrirPorId(hiloId),
+      error: () =>
+        this.toast.warning("No se encontró la conversación del aviso."),
+    });
   }
 
   recargar(): void {
@@ -85,12 +113,16 @@ export class CoordinacionEntrega implements OnInit {
   }
 
   abrir(hilo: HiloCoordinacion): void {
+    this.abrirPorId(hilo.id);
+  }
+
+  abrirPorId(hiloId: string): void {
     const ref = this.modal.open(ConversacionModal, {
       size: "lg",
       centered: true,
       scrollable: true,
     });
-    ref.componentInstance.hiloId = hilo.id;
+    ref.componentInstance.hiloId = hiloId;
     // Al cerrar puede haber cambiado de estado o tener mensajes nuevos.
     ref.hidden.subscribe(() => this.recargar());
   }

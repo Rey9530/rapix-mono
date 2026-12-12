@@ -252,7 +252,7 @@ Esfuerzo estimado: 7–9 días.
 
 ## W2 – Aviso por Telegram e interruptores de la coordinación
 
-> **Estado:** aprobado el 11 dic 2026 (primero el aviso por Telegram y después, el mismo día, los tres interruptores). El bot anterior de Baileys queda fuera: se eliminará en un trabajo aparte.
+> **Estado:** aprobado el 11 dic 2026 (primero el aviso por Telegram y después, el mismo día, los tres interruptores). El bot anterior de Baileys queda fuera: se eliminará en un trabajo aparte. **Implementado el 11 dic 2026** y probado en local en simulado; falta crear el bot y el grupo de Telegram y desplegar (pasos en `backend/src/modulos/coordinacion-entrega/README.md`).
 
 ### Por qué
 

@@ -9,6 +9,7 @@ import type {
 import { PrismaServicio } from '../../prisma/prisma.servicio.js';
 import { GoogleMapsServicio } from '../pedidos/google-maps.servicio.js';
 import { GeoServicio } from '../zonas/geo.servicio.js';
+import { AjustesCoordinacionServicio } from './ajustes-coordinacion.servicio.js';
 import {
   EfectosCoordinacionServicio,
   NOTA_RIDER,
@@ -83,6 +84,8 @@ export type ResultadoInicio =
   | 'INICIADA'
   | 'AGREGADO_A_HILO'
   | 'CANAL_APAGADO'
+  | 'PAUSADA'
+  | 'VENDEDOR_PAUSADO'
   | 'PEDIDO_NO_EXISTE'
   | 'YA_INICIADA'
   | 'SIN_CONSENTIMIENTO'
@@ -131,6 +134,7 @@ export class CoordinacionEntregaServicio {
     private readonly efectos: EfectosCoordinacionServicio,
     private readonly geo: GeoServicio,
     private readonly mapas: GoogleMapsServicio,
+    private readonly ajustes: AjustesCoordinacionServicio,
   ) {
     this.canal = config.get<string>('COORDINACION_ENTREGA_CANAL') ?? 'baileys';
     this.msRecordatorio =
@@ -149,12 +153,14 @@ export class CoordinacionEntregaServicio {
   // ── Inicio ────────────────────────────────────────────────────────────────
 
   /**
-   * Abre la coordinación de un pedido recién recogido. No hace nada si el
-   * vendedor no declaró que tiene permiso de sus clientes, si el teléfono no
-   * sirve para WhatsApp o si el destinatario pidió la baja.
+   * Abre la coordinación de un pedido recién recogido. No hace nada si la
+   * coordinación está apagada desde el panel (en general o para el vendedor),
+   * si el vendedor no declaró que tiene permiso de sus clientes, si el
+   * teléfono no sirve para WhatsApp o si el destinatario pidió la baja.
    */
   async iniciarParaPedido(pedidoId: string): Promise<ResultadoInicio> {
     if (!this.activo) return 'CANAL_APAGADO';
+    if (!(await this.ajustes.generales()).whatsappActivo) return 'PAUSADA';
     const pedido = await this.prisma.pedido.findUnique({
       where: { id: pedidoId },
       select: {
@@ -165,12 +171,17 @@ export class CoordinacionEntregaServicio {
         longitudDestino: true,
         coordinacionEntrega: { select: { id: true } },
         vendedor: {
-          select: { nombreNegocio: true, contactoWhatsappAutorizadoEn: true },
+          select: {
+            nombreNegocio: true,
+            coordinacionWhatsappActiva: true,
+            contactoWhatsappAutorizadoEn: true,
+          },
         },
       },
     });
     if (!pedido) return 'PEDIDO_NO_EXISTE';
     if (pedido.coordinacionEntrega) return 'YA_INICIADA';
+    if (!pedido.vendedor.coordinacionWhatsappActiva) return 'VENDEDOR_PAUSADO';
     if (!pedido.vendedor.contactoWhatsappAutorizadoEn)
       return 'SIN_CONSENTIMIENTO';
     const telefono = telefonoWhatsapp(pedido.telefonoCliente);
@@ -845,13 +856,23 @@ export class CoordinacionEntregaServicio {
     )
       return false;
 
+    const marcar = { recordatorioEnviadoEn: ahora, recordatorioEn: null };
+    if (!(await this.ajustes.generales()).whatsappActivo) {
+      // Coordinación apagada desde el panel: el recordatorio cuenta como hecho
+      // para que no salga tarde al volver a encenderla.
+      await this.prisma.coordinacionEntregaHilo.update({
+        where: { id: hiloId },
+        data: marcar,
+      });
+      return false;
+    }
+
     const conEntregaPendiente = hilo.paquetes.filter(
       ({ pedido }) =>
         !['ENTREGADO', 'CANCELADO', 'FALLIDO', 'DEVUELTO'].includes(
           pedido.estado,
         ),
     );
-    const marcar = { recordatorioEnviadoEn: ahora, recordatorioEn: null };
     if (conEntregaPendiente.length === 0) {
       // Ya no hay nada que coordinar: no se le insiste.
       await this.prisma.coordinacionEntregaHilo.update({

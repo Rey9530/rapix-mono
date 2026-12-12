@@ -317,6 +317,9 @@ model PerfilVendedor {
   /// por WhatsApp para coordinar la entrega. Nulo = no lo ha declarado: no se
   /// escribe a sus destinatarios.
   contactoWhatsappAutorizadoEn DateTime?
+  // Interruptor del administrador (W2): apagado, no se coordina por WhatsApp
+  // la entrega de sus paquetes. Independiente de la declaración de arriba.
+  coordinacionWhatsappActiva Boolean @default(true)
   creadoEn       DateTime @default(now())
   actualizadoEn  DateTime @updatedAt
 
@@ -1198,4 +1201,16 @@ model VersionApp {
   actualizadoEn DateTime        @updatedAt
 
   @@map("versiones_app")
+}
+
+// Interruptores generales de la coordinación de entrega (W2). Una sola fila,
+// `id = 'global'`; sin ella todo se considera encendido. Quién y cuándo los
+// cambió queda en `registros_auditoria`.
+model AjustesCoordinacion {
+  id             String   @id @default("global")
+  whatsappActivo Boolean  @default(true)
+  telegramActivo Boolean  @default(true)
+  actualizadoEn  DateTime @updatedAt
+
+  @@map("ajustes_coordinacion")
 }

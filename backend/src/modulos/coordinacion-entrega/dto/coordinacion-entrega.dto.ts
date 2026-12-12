@@ -106,3 +106,30 @@ export class ConsentimientoWhatsappDto {
   @IsBoolean()
   autorizado!: boolean;
 }
+
+export class ActualizarAjustesCoordinacionDto {
+  @ApiPropertyOptional({
+    description:
+      'WhatsApp a destinatarios. `false`: no se abren coordinaciones nuevas ni se envían recordatorios.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  whatsappActivo?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Avisos al grupo de Telegram cuando una coordinación pasa a una persona.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  telegramActivo?: boolean;
+}
+
+export class ActualizarCoordinacionVendedorDto {
+  @ApiProperty({
+    description:
+      '`false`: no se coordina por WhatsApp la entrega de los paquetes de este vendedor. No cambia su declaración de consentimiento.',
+  })
+  @IsBoolean()
+  activa!: boolean;
+}

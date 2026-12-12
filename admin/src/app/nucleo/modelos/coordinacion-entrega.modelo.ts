@@ -212,3 +212,35 @@ export function describirEntrega(
   if (!franja) return texto;
   return `${texto} por la ${franja === "MANANA" ? "mañana" : "tarde"}`;
 }
+
+// ── Interruptores (W2) ─────────────────────────────────────────────────────
+
+/** Quién cambió un interruptor y cuándo (ISO). */
+export interface UltimoCambio {
+  usuario: string | null;
+  fecha: string;
+}
+
+/** `GET /coordinacion-entrega/ajustes`. */
+export interface AjustesCoordinacion {
+  whatsappActivo: boolean;
+  telegramActivo: boolean;
+  /** Valor de COORDINACION_ENTREGA_CANAL en el servidor. */
+  canalServidor: string;
+  telegramConfigurado: boolean;
+  ultimoCambio: {
+    whatsappActivo: UltimoCambio | null;
+    telegramActivo: UltimoCambio | null;
+  };
+}
+
+/** `GET /coordinacion-entrega/vendedores/:usuarioId`. */
+export interface CoordinacionVendedor {
+  activa: boolean;
+  consentimiento: { autorizado: boolean; autorizadoEn: string | null };
+  ultimoCambio: UltimoCambio | null;
+}
+
+export type ResultadoPruebaTelegram =
+  | { enviado: true }
+  | { enviado: false; motivo: "SIN_CONFIGURAR" | "SIMULADO" | "ERROR" };

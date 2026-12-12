@@ -2,7 +2,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 
 export type ModoSaliente = 'real' | 'dry-run';
 
-export type CanalSaliente = 'PUSH' | 'EMAIL' | 'WHATSAPP' | 'SMS';
+export type CanalSaliente = 'PUSH' | 'EMAIL' | 'WHATSAPP' | 'SMS' | 'TELEGRAM';
 
 export interface EnvioSaliente {
   canal: CanalSaliente;

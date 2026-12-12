@@ -17,6 +17,7 @@ Uso: python -I entorno-local/scripts/probar-coordinacion-entrega.py [--conservar
 import hashlib
 import hmac
 import json
+import os
 import subprocess
 import sys
 import time
@@ -39,6 +40,7 @@ TOKEN_WEBHOOK = "token-local-de-prueba"
 CLIENTE = "Destinatario Prueba W1"
 PREFIJO_TELEFONO = "200001"
 LOG_RED = "entorno-local/generado/red/backend-bloqueos.log"
+LOG_BACKEND = "entorno-local/generado/logs/backend.log"
 
 EL_SALVADOR = timezone(timedelta(hours=-6))
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
@@ -264,6 +266,125 @@ def bloqueos_de_red():
             return sum(1 for linea in archivo if "BLOQUEADO" in linea.upper() and "GUARDIA_ACTIVA" not in linea)
     except FileNotFoundError:
         return 0
+
+
+def log_desde(posicion):
+    """Lo que el backend escribió en su log desde `posicion` (bytes)."""
+    with open(LOG_BACKEND, "rb") as archivo:
+        archivo.seek(posicion)
+        return archivo.read().decode("utf-8", errors="replace")
+
+
+def escalar_por_audios(e):
+    """Un paquete nuevo cuya conversación pasa a una persona: confirma la
+    dirección y luego manda dos audios, que el bot no entiende."""
+    tel = e.telefono()
+    p = e.crear_pedido(tel)
+    e.esperar(p["id"], lambda h: len(h["mensajes"]) == 1)
+    entrante(tel, boton_plantilla("Sí, es correcto"))
+    e.esperar_estado(p["id"], "ESPERANDO_DISPONIBILIDAD")
+    entrante(tel, {"type": "audio", "audio": {"id": "audio-1"}})
+    e.esperar(p["id"], lambda h: atendido(h) and salientes(h)[-1]["texto"].startswith("Disculpa"))
+    entrante(tel, {"type": "audio", "audio": {"id": "audio-2"}})
+    return tel, e.esperar_estado(p["id"], "ESCALADA")
+
+
+def interruptores_y_telegram(e):
+    """W2: interruptores del panel y aviso por Telegram (simulado)."""
+    ajustes = "/coordinacion-entrega/ajustes"
+    del_vendedor = f"/coordinacion-entrega/vendedores/{e.id_usuario_vendedor}"
+    _, previos = pedir("GET", ajustes, e.admin)
+    _, vendedor_previo = pedir("GET", del_vendedor, e.admin)
+    try:
+        estado, a = pedir("GET", ajustes, e.admin)
+        comprobar("GET ajustes → 200 con los interruptores y el canal del servidor",
+                  estado == 200 and isinstance(a["whatsappActivo"], bool) and isinstance(a["telegramActivo"], bool)
+                  and a["canalServidor"] == "cloud-api" and a["telegramConfigurado"] is False, f"{estado} {a}")
+        rutas = [("GET", ajustes, None), ("PATCH", ajustes, {"telegramActivo": True}),
+                 ("POST", ajustes + "/telegram/prueba", None), ("GET", del_vendedor, None),
+                 ("PATCH", del_vendedor, {"activa": True})]
+        comprobar("sin sesión → 401 en los cinco endpoints", all(pedir(m, r, None, c)[0] == 401 for m, r, c in rutas))
+        comprobar("con rol VENDEDOR → 403 en los cinco endpoints", all(pedir(m, r, e.vendedor, c)[0] == 403 for m, r, c in rutas))
+        estado, r = pedir("PATCH", ajustes, e.admin, {})
+        comprobar("PATCH ajustes sin ningún interruptor → 400 SIN_CAMBIOS", estado == 400 and (r or {}).get("codigo") == "SIN_CAMBIOS", f"{estado} {r}")
+        comprobar("PATCH ajustes con un valor no booleano → 400", pedir("PATCH", ajustes, e.admin, {"whatsappActivo": "no"})[0] == 400)
+        id_admin, nombre_admin = sql("""select id, "nombreCompleto" from usuarios where email = 'admin.prueba@example.com'""")[0]
+        estado, r = pedir("GET", f"/coordinacion-entrega/vendedores/{id_admin}", e.admin)
+        comprobar("usuario que no es vendedor → 404 PERFIL_VENDEDOR_NO_ENCONTRADO",
+                  estado == 404 and (r or {}).get("codigo") == "PERFIL_VENDEDOR_NO_ENCONTRADO", f"{estado} {r}")
+        comprobar("id de vendedor que no es UUID → 400", pedir("GET", "/coordinacion-entrega/vendedores/abc", e.admin)[0] == 400)
+
+        contar = "select count(*) from registros_auditoria where accion = 'COORDINACION_TELEGRAM_GENERAL'"
+        antes = int(sql(contar)[0][0])
+        nuevo = not a["telegramActivo"]
+        pedir("PATCH", ajustes, e.admin, {"telegramActivo": nuevo})
+        pedir("PATCH", ajustes, e.admin, {"telegramActivo": nuevo})
+        comprobar("dos PATCH con el mismo valor se auditan una sola vez", int(sql(contar)[0][0]) == antes + 1)
+        _, a = pedir("GET", ajustes, e.admin)
+        cambio = a["ultimoCambio"]["telegramActivo"] or {}
+        comprobar("el último cambio lleva el nombre del administrador", cambio.get("usuario") == nombre_admin, str(cambio))
+
+        # WhatsApp general apagado
+        pedir("PATCH", ajustes, e.admin, {"whatsappActivo": False})
+        p = e.crear_pedido(e.telefono())
+        time.sleep(5)
+        comprobar("WhatsApp apagado: un paquete recogido no abre conversación", e.hilo(p["id"]) is None)
+        estado, r = pedir("POST", f"/coordinacion-entrega/pedidos/{p['id']}/iniciar", e.admin, {})
+        comprobar("WhatsApp apagado: el inicio manual → 409 COORDINACION_PAUSADA",
+                  estado == 409 and (r or {}).get("codigo") == "COORDINACION_PAUSADA", f"{estado} {r}")
+
+        pedir("PATCH", ajustes, e.admin, {"whatsappActivo": True})
+        p = e.crear_pedido(e.telefono())
+        h = e.esperar(p["id"], lambda h: len(h["mensajes"]) == 1)
+        enviados = len(salientes(h))
+        sql(f"""update coordinacion_entrega_hilos set "recordatorioEn" = now() - interval '1 minute' where id = '{h['id']}'""")
+        pedir("PATCH", ajustes, e.admin, {"whatsappActivo": False})
+        pedir("POST", "/coordinacion-entrega/vencimientos/procesar", e.admin, {})
+        marcado = sql(f"""select "recordatorioEnviadoEn" is not null from coordinacion_entrega_hilos where id = '{h['id']}'""")[0][0]
+        comprobar("WhatsApp apagado: el recordatorio se da por hecho sin enviarse",
+                  marcado == "t" and len(salientes(e.hilo(p["id"]))) == enviados, f"marcado={marcado}")
+        pedir("PATCH", ajustes, e.admin, {"whatsappActivo": True})
+        pedir("POST", "/coordinacion-entrega/vencimientos/procesar", e.admin, {})
+        comprobar("al volver a encender no sale el recordatorio atrasado", len(salientes(e.hilo(p["id"]))) == enviados)
+
+        # Vendedor apagado
+        pedir("PATCH", del_vendedor, e.admin, {"activa": False})
+        p = e.crear_pedido(e.telefono())
+        time.sleep(5)
+        comprobar("vendedor apagado: un paquete recogido no abre conversación", e.hilo(p["id"]) is None)
+        estado, r = pedir("POST", f"/coordinacion-entrega/pedidos/{p['id']}/iniciar", e.admin, {})
+        comprobar("vendedor apagado: el inicio manual → 409 VENDEDOR_PAUSADO",
+                  estado == 409 and (r or {}).get("codigo") == "VENDEDOR_PAUSADO", f"{estado} {r}")
+        estado, v = pedir("GET", del_vendedor, e.admin)
+        comprobar("apagar al vendedor no cambia su consentimiento",
+                  estado == 200 and v["activa"] is False and v["consentimiento"]["autorizado"] is True, f"{estado} {v}")
+        pedir("PATCH", del_vendedor, e.admin, {"activa": True})
+
+        # Aviso por Telegram (simulado: MODO_SALIENTE=dry-run y sin bot)
+        pedir("PATCH", ajustes, e.admin, {"telegramActivo": True})
+        inicio = os.path.getsize(LOG_BACKEND)
+        tel, h = escalar_por_audios(e)
+        time.sleep(1)
+        nuevas = log_desde(inicio)
+        lineas = [l for l in nuevas.splitlines() if "canal=TELEGRAM" in l]
+        comprobar("Telegram encendido: la escalada deja el aviso simulado en el log",
+                  bool(h) and h["estado"] == "ESCALADA" and any("accion=escalada" in l and h["id"] in l for l in lineas),
+                  f"{h and h['estado']} · {len(lineas)} líneas")
+        comprobar("el aviso no lleva el teléfono del destinatario", not any(tel in l for l in lineas))
+        pedir("PATCH", ajustes, e.admin, {"telegramActivo": False})
+        inicio = os.path.getsize(LOG_BACKEND)
+        _, h = escalar_por_audios(e)
+        time.sleep(1)
+        comprobar("Telegram apagado: la escalada no avisa",
+                  bool(h) and h["estado"] == "ESCALADA" and "canal=TELEGRAM" not in log_desde(inicio), h and h["estado"])
+        estado, r = pedir("POST", ajustes + "/telegram/prueba", e.admin)
+        comprobar("aviso de prueba → 200 simulado aunque los avisos estén apagados",
+                  estado == 200 and r == {"enviado": False, "motivo": "SIMULADO"}, f"{estado} {r}")
+    finally:
+        if previos:
+            pedir("PATCH", ajustes, e.admin, {"whatsappActivo": previos["whatsappActivo"], "telegramActivo": previos["telegramActivo"]})
+        if vendedor_previo:
+            pedir("PATCH", del_vendedor, e.admin, {"activa": vendedor_previo["activa"]})
 
 
 def proximo_dia_habil(desde, dias):
@@ -590,6 +711,9 @@ def main():
         h = e.esperar_estado(p["id"], "CONFIRMADA")
         comprobar("con la IA caída un «sí» claro se entiende igual", h["estado"] == "CONFIRMADA", h["estado"])
         escenario_ia("impresa")
+
+        print("7b) Interruptores y aviso por Telegram (W2)")
+        interruptores_y_telegram(e)
 
         print("8) Nada salió de la máquina")
         no_simulados = sql(f"""select count(*) from coordinacion_entrega_mensajes m join coordinacion_entrega_hilos h on h.id = m."hiloId"

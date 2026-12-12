@@ -655,7 +655,7 @@ La conversación completa: los datos del listado más `destinatarioDeBaja`, `ped
 La conversación de un pedido, con la misma forma. `404` si el pedido no tiene.
 
 ### `POST /coordinacion-entrega/pedidos/:pedidoId/iniciar` 🔒 `ADMIN`
-Inicia a mano la coordinación de un pedido que aún no la tiene. Responde `200 { "resultado": … }` con `INICIADA`, `AGREGADO_A_HILO`, `YA_INICIADA`, `CANAL_APAGADO`, `PEDIDO_NO_EXISTE`, `SIN_CONSENTIMIENTO`, `TELEFONO_INVALIDO` o `DESTINATARIO_DE_BAJA`.
+Inicia a mano la coordinación de un pedido que aún no la tiene. Responde `200 { "resultado": … }` con `INICIADA`, `AGREGADO_A_HILO`, `YA_INICIADA`, `CANAL_APAGADO`, `PEDIDO_NO_EXISTE`, `SIN_CONSENTIMIENTO`, `TELEFONO_INVALIDO` o `DESTINATARIO_DE_BAJA`. Respeta los interruptores del panel: `409 COORDINACION_PAUSADA` si WhatsApp general está apagado y `409 VENDEDOR_PAUSADO` si está apagado para el vendedor del pedido, con `mensaje` para mostrar.
 
 ### `POST /coordinacion-entrega/:hiloId/mensajes` 🔒 `ADMIN`
 ```json
@@ -685,7 +685,52 @@ Teléfonos que respondieron BAJA: `[{ "id", "telefono", "registradaEn" }]`.
 Revierte una baja (solo a petición expresa de esa persona). `404 BAJA_NO_ENCONTRADA`.
 
 ### `POST /coordinacion-entrega/vencimientos/procesar` 🔒 `ADMIN`
-Envía ahora los recordatorios y cierres que tocan (lo mismo que la tarea programada de cada minuto). Responde `{ "recordatorios": 0, "cerrados": 0, "retomados": 0 }`.
+Envía ahora los recordatorios y cierres que tocan (lo mismo que la tarea programada de cada minuto). Responde `{ "recordatorios": 0, "cerrados": 0, "retomados": 0 }`. Con WhatsApp general apagado, los recordatorios se marcan como hechos sin enviarse y no cuentan.
+
+### Interruptores y aviso por Telegram (W2)
+
+Cada cambio queda en el registro de auditoría (`COORDINACION_WHATSAPP_GENERAL`, `COORDINACION_TELEGRAM_GENERAL`, `COORDINACION_WHATSAPP_VENDEDOR`) solo si el valor cambió. `ultimoCambio` es el último registro de esa acción, o `null`.
+
+### `GET /coordinacion-entrega/ajustes` 🔒 `ADMIN`
+```json
+{
+  "whatsappActivo": true,
+  "telegramActivo": true,
+  "canalServidor": "cloud-api",
+  "telegramConfigurado": false,
+  "ultimoCambio": {
+    "whatsappActivo": { "usuario": "Admin de Prueba", "fecha": "2026-12-12T04:43:37.350Z" },
+    "telegramActivo": null
+  }
+}
+```
+`canalServidor` es el valor de `COORDINACION_ENTREGA_CANAL`; `telegramConfigurado`, si el servidor tiene `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_ID`.
+
+### `PATCH /coordinacion-entrega/ajustes` 🔒 `ADMIN`
+```json
+{ "whatsappActivo": false }
+```
+`whatsappActivo` y `telegramActivo` son opcionales, pero hace falta al menos uno: si no, `400 SIN_CAMBIOS`. Un valor que no sea booleano, `400` de validación. Responde lo mismo que el `GET`.
+
+### `POST /coordinacion-entrega/ajustes/telegram/prueba` 🔒 `ADMIN`
+Envía al grupo del equipo «✅ Prueba de avisos de Rapix: el bot y el grupo están bien configurados.», aunque los avisos estén apagados. Responde `200` con `{ "enviado": true }` o `{ "enviado": false, "motivo": "SIMULADO" | "SIN_CONFIGURAR" | "ERROR" }` (`SIMULADO` con `MODO_SALIENTE=dry-run`).
+
+### `GET /coordinacion-entrega/vendedores/:usuarioId` 🔒 `ADMIN`
+Con el id del **usuario** vendedor (el que maneja «Usuarios»):
+```json
+{
+  "activa": true,
+  "consentimiento": { "autorizado": true, "autorizadoEn": "2026-12-09T20:00:00.000Z" },
+  "ultimoCambio": { "usuario": "Admin de Prueba", "fecha": "2026-12-12T04:43:44.620Z" }
+}
+```
+`consentimiento` es la declaración del vendedor (`PUT /vendedores/yo/consentimiento-whatsapp`) y no la cambia este interruptor. `404 PERFIL_VENDEDOR_NO_ENCONTRADO` si el usuario no es vendedor; `400` si el id no es un UUID.
+
+### `PATCH /coordinacion-entrega/vendedores/:usuarioId` 🔒 `ADMIN`
+```json
+{ "activa": false }
+```
+Apaga o enciende la coordinación por WhatsApp de ese vendedor (solo afecta a sus paquetes nuevos). Responde lo mismo que el `GET`.
 
 ### `GET /vendedores/yo/consentimiento-whatsapp` 🔒 `VENDEDOR`
 ```json

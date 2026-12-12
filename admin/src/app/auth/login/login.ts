@@ -12,6 +12,7 @@ import { ActivatedRoute, Router, RouterModule } from "@angular/router";
 import { ToastrService } from "ngx-toastr";
 
 import { AutenticacionServicio } from "../../nucleo/autenticacion/autenticacion.servicio";
+import { rutaRetornoSegura } from "../../nucleo/autenticacion/ruta-retorno";
 
 @Component({
   selector: "app-login",
@@ -44,13 +45,21 @@ export class Login implements OnInit {
 
   ngOnInit(): void {
     if (this.auth.autenticado() && this.auth.esAdmin()) {
-      this.router.navigate(["/tablero"]);
+      this.router.navigateByUrl(this.destino());
       return;
     }
     const mensaje = this.ruta.snapshot.queryParamMap.get("mensaje");
     if (mensaje === "rol-no-autorizado") {
       this.toast.error("Tu usuario no tiene rol ADMIN.");
     }
+  }
+
+  /** Página pedida antes de iniciar sesión, si es interna; si no, el tablero. */
+  private destino(): string {
+    return (
+      rutaRetornoSegura(this.ruta.snapshot.queryParamMap.get("retorno")) ??
+      "/tablero"
+    );
   }
 
   showPassword(): void {
@@ -74,7 +83,7 @@ export class Login implements OnInit {
           return;
         }
         this.toast.success(`Bienvenido, ${sesion.usuario.nombreCompleto}`);
-        this.router.navigate(["/tablero"]);
+        this.router.navigateByUrl(this.destino());
       },
       error: (err: HttpErrorResponse) => {
         this.enviando = false;

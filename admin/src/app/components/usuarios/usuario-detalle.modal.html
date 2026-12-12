@@ -142,6 +142,51 @@
               <dt class="col-sm-4">Límite de crédito</dt>
               <dd class="col-sm-8 mb-0">{{ v.limiteCredito }}</dd>
             </dl>
+
+            <!-- Coordinación por WhatsApp (W2) -->
+            <div class="border-top mt-3 pt-3">
+              @if (errorCoordinacion(); as err) {
+                <div class="text-danger small">{{ err }}</div>
+              } @else if (coordinacion(); as c) {
+                <div class="form-check form-switch">
+                  <input
+                    class="form-check-input"
+                    type="checkbox"
+                    role="switch"
+                    id="interruptor-coordinacion-vendedor"
+                    [checked]="c.activa"
+                    [disabled]="guardandoCoordinacion()"
+                    (change)="cambiarCoordinacion($event)"
+                  />
+                  <label
+                    class="form-check-label fw-semibold"
+                    for="interruptor-coordinacion-vendedor"
+                  >
+                    Coordinación por WhatsApp
+                    {{ c.activa ? "encendida" : "apagada" }}
+                  </label>
+                </div>
+                <div class="small text-muted mt-1">
+                  El vendedor autorizó el contacto:
+                  @if (c.consentimiento.autorizado) {
+                    Sí
+                    @if (c.consentimiento.autorizadoEn) {
+                      ({{ c.consentimiento.autorizadoEn | date: "dd/MM/yyyy" }})
+                    }
+                  } @else {
+                    No
+                  }
+                </div>
+                @if (c.ultimoCambio; as cambio) {
+                  <div class="small text-muted">
+                    Último cambio: {{ cambio.usuario ?? "—" }},
+                    {{ cambio.fecha | date: "dd/MM HH:mm" }}
+                  </div>
+                }
+              } @else {
+                <div class="spinner-border spinner-border-sm text-primary"></div>
+              }
+            </div>
           </div>
         </div>
 

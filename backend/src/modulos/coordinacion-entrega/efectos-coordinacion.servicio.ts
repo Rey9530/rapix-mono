@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { EventosDominio } from '../../eventos/eventos-dominio.js';
 import { PedidoActualizadoEvento } from '../../eventos/pedido-actualizado.evento.js';
@@ -15,11 +16,14 @@ import {
   LONGITUD_MAXIMA_NOMBRE,
 } from '../notificaciones/plantillas/referencia-paquete.js';
 import { GeoServicio } from '../zonas/geo.servicio.js';
+import { AjustesCoordinacionServicio } from './ajustes-coordinacion.servicio.js';
 import {
   describirEntrega,
   diaAFechaBd,
   type Franja,
 } from './fechas-entrega.js';
+import { TelegramServicio } from './telegram/telegram.servicio.js';
+import { textoAvisoEscalada } from './telegram/texto-aviso-escalada.js';
 
 /** Notas que ve el repartidor en el detalle del pedido. */
 export const NOTA_RIDER = {
@@ -67,6 +71,9 @@ export class EfectosCoordinacionServicio {
     private readonly geo: GeoServicio,
     private readonly notificaciones: NotificacionesServicio,
     private readonly eventos: EventEmitter2,
+    private readonly config: ConfigService,
+    private readonly telegram: TelegramServicio,
+    private readonly ajustes: AjustesCoordinacionServicio,
   ) {}
 
   /** Guarda la ubicación que compartió el destinatario. */
@@ -211,7 +218,10 @@ export class EfectosCoordinacionServicio {
     });
   }
 
-  /** Avisa a los administradores de que un hilo necesita a una persona. */
+  /**
+   * Avisa a los administradores de que un hilo necesita a una persona: push a
+   * cada uno y, si está encendido, un mensaje al grupo de Telegram del equipo.
+   */
   async avisarEscalada(
     hiloId: string,
     pedidoIds: string[],
@@ -240,6 +250,38 @@ export class EfectosCoordinacionServicio {
         pedidoId: primero?.id ?? null,
         codigoSeguimiento: primero?.codigoSeguimiento ?? null,
       });
+    }
+    await this.avisarPorTelegram(
+      hiloId,
+      primero?.codigoSeguimiento ?? 'sin código',
+      motivo,
+    );
+  }
+
+  /**
+   * Aviso al grupo de Telegram. No se envía cuando un agente toma la
+   * conversación (ya hay alguien atendiendo) ni con los avisos apagados desde
+   * el panel. Un fallo se registra y no afecta a la escalada.
+   */
+  private async avisarPorTelegram(
+    hiloId: string,
+    codigoSeguimiento: string,
+    motivo: string,
+  ): Promise<void> {
+    if (motivo === 'TOMADA_POR_AGENTE') return;
+    try {
+      if (!(await this.ajustes.generales()).telegramActivo) return;
+      const texto = textoAvisoEscalada({
+        codigoSeguimiento,
+        motivo: MOTIVO_ESCALADA_LEGIBLE[motivo] ?? motivo,
+        urlPanel: this.config.get<string>('URL_PANEL_ADMIN') ?? '',
+        hiloId,
+      });
+      await this.telegram.enviarAlEquipo(texto, 'escalada', { hiloId });
+    } catch (error) {
+      this.logger.error(
+        `No se pudo avisar por Telegram de la escalada del hilo ${hiloId}: ${(error as Error).message}`,
+      );
     }
   }
 

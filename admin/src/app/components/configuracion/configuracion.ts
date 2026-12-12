@@ -5,7 +5,16 @@ import { FormsModule } from "@angular/forms";
 import { ToastrService } from "ngx-toastr";
 
 import { ConfiguracionServicio } from "../../nucleo/datos/configuracion.servicio";
+import { CoordinacionEntregaServicio } from "../../nucleo/datos/coordinacion-entrega.servicio";
 import { AplicacionMovil } from "../../nucleo/modelos/configuracion.modelo";
+import { AjustesCoordinacion } from "../../nucleo/modelos/coordinacion-entrega.modelo";
+import {
+  PREGUNTA_APAGAR_WHATSAPP,
+  estadoTelegram,
+  estadoWhatsapp,
+} from "./interruptores-coordinacion";
+
+type InterruptorGeneral = "whatsappActivo" | "telegramActivo";
 
 const PATRON_VERSION = /^\d+\.\d+\.\d+$/;
 
@@ -30,8 +39,17 @@ interface FilaVersionApp {
 export class Configuracion implements OnInit {
   private readonly servicio = inject(ConfiguracionServicio);
   private readonly toast = inject(ToastrService);
+  private readonly coordinacion = inject(CoordinacionEntregaServicio);
 
   readonly mensajeError = signal<string | null>(null);
+
+  // ── Coordinación de entregas (W2) ──
+  readonly estadoWhatsapp = estadoWhatsapp;
+  readonly estadoTelegram = estadoTelegram;
+  readonly ajustes = signal<AjustesCoordinacion | null>(null);
+  readonly errorAjustes = signal<string | null>(null);
+  readonly guardandoInterruptor = signal<InterruptorGeneral | null>(null);
+  readonly probandoTelegram = signal(false);
 
   readonly filas = signal<FilaVersionApp[]>([
     {
@@ -64,6 +82,80 @@ export class Configuracion implements OnInit {
     for (const fila of this.filas()) {
       this.cargar(fila.aplicacion);
     }
+    this.cargarAjustes();
+  }
+
+  cargarAjustes(): void {
+    this.errorAjustes.set(null);
+    this.coordinacion.ajustes().subscribe({
+      next: (a) => this.ajustes.set(a),
+      error: (e) =>
+        this.errorAjustes.set(
+          e?.error?.mensaje ??
+            "No se pudieron cargar los ajustes de la coordinación.",
+        ),
+    });
+  }
+
+  /**
+   * Cambia un interruptor general. Apagar WhatsApp pide confirmación; si se
+   * cancela o el servidor rechaza el cambio, la casilla vuelve a su valor.
+   */
+  cambiarInterruptor(clave: InterruptorGeneral, evento: Event): void {
+    const casilla = evento.target as HTMLInputElement;
+    const valor = casilla.checked;
+    const anterior = !valor;
+    if (
+      clave === "whatsappActivo" &&
+      !valor &&
+      !confirm(PREGUNTA_APAGAR_WHATSAPP)
+    ) {
+      casilla.checked = anterior;
+      return;
+    }
+    this.guardandoInterruptor.set(clave);
+    this.coordinacion.actualizarAjustes({ [clave]: valor }).subscribe({
+      next: (a) => {
+        this.ajustes.set(a);
+        this.guardandoInterruptor.set(null);
+        this.toast.success(
+          `${clave === "whatsappActivo" ? "WhatsApp a destinatarios" : "Avisos por Telegram"}: ${valor ? "encendido" : "apagado"}.`,
+        );
+      },
+      error: (e) => {
+        casilla.checked = anterior;
+        this.guardandoInterruptor.set(null);
+        this.toast.error(e?.error?.mensaje ?? "No se pudo guardar el cambio.");
+      },
+    });
+  }
+
+  enviarPruebaTelegram(): void {
+    this.probandoTelegram.set(true);
+    this.coordinacion.probarTelegram().subscribe({
+      next: (r) => {
+        this.probandoTelegram.set(false);
+        if (r.enviado) {
+          this.toast.success("Aviso de prueba enviado al grupo de Telegram.");
+        } else if (r.motivo === "SIMULADO") {
+          this.toast.info(
+            "Simulado: este servidor no envía mensajes (MODO_SALIENTE=dry-run).",
+          );
+        } else if (r.motivo === "SIN_CONFIGURAR") {
+          this.toast.error("Falta configurar el bot en el servidor.");
+        } else {
+          this.toast.error(
+            "Telegram no aceptó el aviso. Revisa el token del bot y el identificador del grupo.",
+          );
+        }
+      },
+      error: (e) => {
+        this.probandoTelegram.set(false);
+        this.toast.error(
+          e?.error?.mensaje ?? "No se pudo enviar el aviso de prueba.",
+        );
+      },
+    });
   }
 
   versionValida(version: string): boolean {
