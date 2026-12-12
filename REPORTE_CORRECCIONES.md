@@ -1,6 +1,6 @@
 # Reporte de correcciones – Rapix (diciembre 2026)
 
-Rama: `feat/correcciones-dic-2026` (sin push, un commit por ítem). Todo se probó en un entorno local aislado con una copia del backup de producción; **ningún mensaje salió hacia personas reales** (ver «Entorno y bloqueo de envíos»).
+Rama: `feat/correcciones-dic-2026` (sin push, un commit por ítem). Todo se probó en un entorno local aislado con una copia del backup de producción; **ningún mensaje salió hacia personas reales** (ver «Entorno y bloqueo de envíos»). La única excepción, autorizada por ti el 11 dic, fue una plantilla de prueba de W1 a tu propio número, enviada a mano fuera del backend (sección W1).
 
 > Los datos de la copia son reales. En este reporte los paquetes reales se identifican solo por su código de seguimiento; las capturas contienen nombres y direcciones reales y por eso **no están versionadas** (quedan en `entorno-local/generado/capturas/`, ignorada por git).
 
@@ -21,7 +21,8 @@ Rama: `feat/correcciones-dic-2026` (sin push, un commit por ítem). Todo se prob
 | C5 – Aviso de cuenta bancaria | Mejora | ✅ Completado |
 | R4 – «Voy en camino» / «Ya llegué» | Nueva | ✅ Hecho. Falta solo la prueba con push real (requiere tu autorización) |
 | C6 – Escanear viñeta | Nueva | ✅ Implementado, probado con proveedor simulado y medido con la API real el 9 dic (Sonnet 5.5: ≈ 0,008 USD y 2,4 s por escaneo) |
-| W1 – Coordinación por WhatsApp Cloud API | Nueva | ✅ Implementado y probado en modo simulado (backend, admin y las dos apps); el clasificador, medido con la IA real el 9 dic. Apagado por defecto. Faltan los prerrequisitos de Meta y la prueba con envíos reales |
+| W1 – Coordinación por WhatsApp Cloud API | Nueva | ✅ Implementado y probado en modo simulado (backend, admin y las dos apps); el clasificador, medido con la IA real el 9 dic. Apagado por defecto. **Meta listo el 11 dic** (número, plantillas aprobadas, app publicada, webhook probado). Falta desplegar y la prueba real en producción |
+| W2 – Aviso por Telegram e interruptores de la coordinación | Nueva (solicitada el 11 dic) | ✅ Implementado y probado en local en simulado. Falta crear el bot y el grupo de Telegram y desplegar |
 | Botón «atrás» en Android 16 (cerraba la app tras un diálogo, en las dos apps) | Hallazgo | ✅ Corregido el 9 dic (ver «Hallazgos fuera de alcance») |
 | S1 – Fuga de pedidos ajenos en `GET /pedidos` | Seguridad (hallazgo; corrección aprobada el 9 dic) | ✅ Completado; el registro público ya no admite el rol `CLIENTE`. Falta que revises los registros de producción |
 
@@ -975,13 +976,13 @@ Con tu autorización se probó el clasificador contra Claude Haiku 5.5 real. Sol
 - Un hilo cuyos paquetes ya se entregaron o cancelaron no se cierra solo antes de tiempo: no recibe recordatorio y se cierra a los 60 min sin tocar los pedidos.
 - El consentimiento es una declaración del vendedor, no una aceptación del destinatario. Es lo aprobado, pero es el punto débil frente a la política de WhatsApp: si hay quejas, Meta puede bajar la calidad del número.
 
-**Para activarlo** (nada de esto está hecho)
+**Para activarlo** (1, 2 y 4 hechos el 11 dic)
 
-1. Número nuevo en una cuenta de WhatsApp Business con método de pago, token permanente y *app secret* (prerrequisitos de `docs/DISENOS_FASE_4.md`).
-2. Registrar las tres plantillas (texto exacto en `backend/src/modulos/coordinacion-entrega/guion.ts`) y esperar la aprobación.
-3. Variables en el servidor: `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, y `ANTHROPIC_API_KEY` para el texto libre.
-4. Webhook de la app de Meta hacia `https://<dominio>/api/v1/whatsapp-cloud/webhook`, suscrito a `messages`.
-5. Prueba con el número de prueba de Meta y tu número personal en `WHATSAPP_LISTA_BLANCA` (necesita tu autorización: es un envío real).
+1. ~~Número nuevo en una cuenta de WhatsApp Business con método de pago, token y *app secret*.~~ Hecho: cuenta y app de Meta propias de Rapix en tu empresa de Meta, número registrado en la Cloud API, app publicada. Ids y estado en `entorno-local/generado/meta/LEEME.md` (fuera de git). Falta que Meta apruebe el nombre visible «Rapix».
+2. ~~Registrar las tres plantillas~~ (texto exacto en `backend/src/modulos/coordinacion-entrega/guion.ts`): **aprobadas**.
+3. Variables en el servidor: `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` (en `entorno-local/generado/meta/whatsapp-produccion.env`), `WHATSAPP_APP_SECRET`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, y `ANTHROPIC_API_KEY` para el texto libre.
+4. ~~Webhook de la app de Meta, suscrito a `messages`~~: verificado contra el backend local por un túnel temporal; llegaron un mensaje real con firma válida y los estados de entrega. **Al desplegar hay que cambiar la URL a `https://<dominio>/api/v1/whatsapp-cloud/webhook`.** Con tu autorización, una plantilla de prueba enviada a mano a la Graph API (mismo cuerpo que arma el backend) llegó a tu teléfono.
+5. Prueba en producción con tu número en `WHATSAPP_LISTA_BLANCA` (si tiene números, solo se escribe a esos; necesita tu autorización: es un envío real).
 6. Publicar la app del vendedor para que declaren el consentimiento, y la del repartidor.
 7. Cambiar `COORDINACION_ENTREGA_CANAL` a `cloud-api`.
 
@@ -989,6 +990,67 @@ Con tu autorización se probó el clasificador contra Claude Haiku 5.5 real. Sol
 
 - Migración aditiva. Con `COORDINACION_ENTREGA_CANAL` sin definir, el comportamiento es el de hoy.
 - Las apps anteriores ignoran los campos nuevos.
+
+---
+
+## W2 – Aviso por Telegram e interruptores de la coordinación
+
+*Solicitado el 11 de diciembre. Diseño aprobado el mismo día (`docs/DISENOS_FASE_4.md`, sección W2). Commits `62a3473` y `9c22e20` (corrección de la revisión final).*
+
+**Por qué**
+
+Nadie vigila la bandeja «Coordinación de entregas» todo el día, y el push a los administradores puede no llegarle a nadie (usan el panel web). Además, pediste poder cortar el costo de WhatsApp desde el panel, para todos o por vendedor, y apagar también los avisos de Telegram.
+
+**Qué se hizo**
+
+- **Aviso por Telegram** en cada conversación que pasa a una persona (cualquier motivo salvo que un agente la haya tomado desde el panel): código del paquete, motivo y un enlace que abre la conversación en el panel. Sin nombre, teléfono ni dirección del destinatario. Pasa por el interruptor de envíos (en local queda como `[DRY-RUN] canal=TELEGRAM`); si Telegram falla, se registra y la escalada sigue igual. El push a los administradores se mantiene.
+- **Tres interruptores en el panel**, con registro de quién y cuándo («Último cambio»):
+  - **WhatsApp a destinatarios** (Configuración): apagado, los paquetes recogidos no abren conversación y en las abiertas no sale el recordatorio (se marca como hecho, para que no salga tarde al volver a encender); si la persona escribe, se le sigue atendiendo.
+  - **Coordinación por WhatsApp por vendedor** (Usuarios › detalle del vendedor): apagado, sus paquetes nuevos no abren conversación; las abiertas siguen. No toca la declaración de consentimiento del vendedor, que se muestra al lado.
+  - **Avisos por Telegram** (Configuración), con el botón «Enviar aviso de prueba».
+- El inicio manual de una coordinación respeta los interruptores (`409 COORDINACION_PAUSADA` / `VENDEDOR_PAUSADO`).
+- La bandeja muestra una franja cuando WhatsApp está apagado. El enlace del aviso abre la conversación (`?hilo=`); sin sesión, el panel ahora vuelve a la página pedida tras iniciar sesión (antes siempre iba al tablero), solo hacia rutas internas.
+- Cinco endpoints nuevos (`API_ENDPOINTS.md`) y una migración aditiva (`20261211090000_agregar_ajustes_coordinacion`).
+- De paso, en todo el panel: cuando varias peticiones encontraban el token de acceso vencido, cada una lo renovaba; el backend revoca el token de refresco en su primer uso, así que las demás fallaban y **la sesión se cerraba sola**. Ahora comparten una sola renovación y, si la sesión de verdad terminó, el inicio de sesión vuelve a la página en la que estabas.
+
+**Pruebas**
+
+| Prueba | Resultado |
+|---|---|
+| Backend: `yarn test` | 297 pruebas en 24 archivos, todas pasan (30 nuevas: interruptores, Telegram, efectos, controlador). `tsc --noEmit` y build limpios |
+| Admin: `npx ng test --watch=false --browsers=ChromeHeadless` | 16 de 16 (son las primeras pruebas unitarias del admin: estados de los interruptores, validación de la ruta de retorno, renovación única del token y apertura por `?hilo=`) |
+| De extremo a extremo por HTTP: `probar-coordinacion-entrega.py` | **112 comprobaciones, todas pasan** (20 nuevas de W2): los cinco endpoints con 401/403/400/404; apagar WhatsApp y comprobar que un paquete recogido no abre conversación, que el recordatorio no sale ni al volver a encender; vendedor apagado; escalada con `[DRY-RUN] canal=TELEGRAM` en el log; aviso de prueba `SIMULADO` |
+| Pantallas del admin: `admin-coordinacion.mjs` | **34 comprobaciones, todas pasan** (14 nuevas): interruptores con confirmación al apagar, franja en la bandeja, interruptor del vendedor, enlace `?hilo=` sin sesión y con la sesión caducada → inicio de sesión → vuelve y abre la conversación, y un retorno a otro sitio se ignora |
+
+**Qué no se probó**
+
+- Ningún envío real a Telegram: no hay bot ni grupo todavía.
+- El enlace del aviso con el dominio real del panel.
+
+**Revisión final**
+
+Un revisor independiente revisó todo W2. Sin problemas críticos. El único importante (con la sesión guardada caducada, el enlace del aviso acababa en el tablero sin abrir la conversación) está corregido en `9c22e20`. Quedan, como menores para después:
+
+- `PATCH /coordinacion-entrega/ajustes` con `null` responde 500 en vez de 400.
+- Si dos administradores cambian el mismo interruptor a la vez, «Último cambio» puede no coincidir con el valor final.
+- Un Telegram lento retrasa hasta 5 s la respuesta del bot al destinatario.
+- `?hilo=` no se valida como identificador en el panel (sin efecto dañino).
+- La consulta de «Último cambio» no aprovecha el índice del registro de auditoría.
+- Faltan algunas pruebas unitarias que pedía el diseño (cubiertas por las pruebas de extremo a extremo).
+
+**Para que lo decidas:** el aviso lleva el código de seguimiento, y el seguimiento público devuelve nombre y dirección del destinatario con ese código. Lo pedía el diseño y el grupo es del equipo; si prefieres, se puede quitar el código del aviso (el enlace basta) o recortar lo que muestra el seguimiento público.
+
+**Para activarlo**
+
+1. Crear el bot con @BotFather y copiar su token.
+2. Crear el grupo del equipo y añadir el bot.
+3. Sacar el `chat_id` del grupo (lo puedo sacar yo con la API de Telegram si me pasas el token y alguien escribe en el grupo).
+4. Poner `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` y `URL_PANEL_ADMIN` en producción y aplicar la migración.
+5. Pulsar «Enviar aviso de prueba» en Configuración.
+
+**Decisiones tomadas sin consultar (del diseño; se pueden cambiar)**: sin reintentos si Telegram falla; sin aviso cuando un agente toma la conversación; con WhatsApp apagado las conversaciones abiertas no reciben recordatorio pero sí respuestas; el interruptor por vendedor solo afecta a paquetes nuevos; el aviso de prueba funciona con los avisos apagados; sin caché de los interruptores.
+
+**Fuera de W2**: el bot anterior de Baileys no se tocó. Decidiste eliminarlo; es un trabajo aparte con su propio diseño (Baileys también es hoy el canal `WHATSAPP` de las notificaciones).
 
 ---
 
@@ -1089,7 +1151,9 @@ Siguen abiertas:
 | Ítem | Decisión |
 |---|---|
 | R4 | La prueba con push real y la alarma en un teléfono queda para después del despliegue (decidido el 9 dic): no se envía ningún push desde este entorno |
-| W1 | Para activarlo faltan los prerrequisitos de Meta (número nuevo, token, *app secret*, plantillas aprobadas) y tu autorización para la prueba real con el número de prueba y tu número personal (ver «Para activarlo» en la sección W1) |
+| W1 | Meta está listo (11 dic). Para activarlo: fusionar y desplegar, cambiar la URL del webhook al dominio de producción y tu autorización para la prueba real con tu número en la lista blanca (ver «Para activarlo» en la sección W1) |
+| W2 | Crear el bot y el grupo de Telegram y poner sus variables en producción (ver «Para activarlo» en la sección W2) |
+| Fusión | Fusionar `feat/correcciones-dic-2026` a `main` (fusión local, PR o dejarla), y la eliminación del bot de Baileys, que necesita su propio diseño |
 | S1 | Revisar los registros de acceso de producción (pasos en la sección S1; no me conecto a producción). El rol `CLIENTE` ya no se puede registrar: si prefieres conservarlo, se revierte ese commit |
 
 ---

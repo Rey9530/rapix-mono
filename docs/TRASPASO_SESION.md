@@ -1,8 +1,8 @@
 # Traspaso de sesión – Correcciones de diciembre 2026
 
-> Actualizado: 9 dic 2026 (medianoche) · Rama `feat/correcciones-dic-2026` · Worktree `F:\rapix-dic`
+> Actualizado: 11 dic 2026 (23 h, UTC-6) · Rama `feat/correcciones-dic-2026` · Worktree `F:\rapix-dic`
 > Para quién: el agente (o la persona) que retome este trabajo sin haber visto la conversación anterior.
-> Resumen: los 11 ítems del encargo, los 2 añadidos y la corrección de seguridad S1 están implementados y confirmados; C6 ya está medido con la API real y las decisiones menores (R2, C3, A1, C2, C4) están cerradas. El clasificador de W1 ya está medido con la IA real, el botón «atrás» de Android 16 está corregido en las dos apps y el rol `CLIENTE` ya no se puede registrar. Falta lo que depende del responsable: los prerrequisitos de Meta y la prueba real de W1, la prueba de R4 con push real tras desplegar, y revisar los registros de acceso de producción (S1).
+> Resumen: los 11 ítems del encargo, los 2 añadidos y la corrección de seguridad S1 están implementados y confirmados. **11 dic:** Meta quedó listo para W1 (número registrado, plantillas aprobadas, app publicada, webhook, entrada y salida probadas) y se implementó **W2** (aviso por Telegram e interruptores en el panel; `62a3473`). Falta, del responsable: decidir la fusión de la rama, desplegar, crear el bot de Telegram, la prueba real de W1 en producción, la de R4 con push real y revisar los registros de producción (S1). Aparte, con diseño propio: eliminar el bot de Baileys.
 
 Este documento dice **dónde quedó el trabajo y cómo seguir**. El detalle de cada ítem (causa raíz, cambios, pruebas, pendientes) está en [`REPORTE_CORRECCIONES.md`](../REPORTE_CORRECCIONES.md); los diseños de la fase 4, en [`DISENOS_FASE_4.md`](./DISENOS_FASE_4.md); el entorno local, en [`entorno-local/README.md`](../entorno-local/README.md).
 
@@ -48,20 +48,24 @@ Convenciones del proyecto (`CLAUDE.md` de la raíz): todo en español, identific
 | R4 | «Voy en camino» / «Ya llegué» con alarma (nivel A + B, límites 30 min / 3 min, máx. 3) | Hecho; falta la prueba con push real | `7d9b74f` |
 | C6 | «Escanear viñeta» con IA | Hecho y **medido con la API real** el 9 dic (21 viñetas manuscritas). Se mantiene Sonnet 5.5 | `f8a3797` `8ba4938` |
 | S1 | Fuga de pedidos ajenos en `GET /pedidos` (hallazgo; corrección aprobada el 9 dic). El registro público ya no admite el rol `CLIENTE` | Hecho; falta revisar los registros de producción | `7db5b92` `1c42c8e` |
-| W1 | Coordinación de entrega por WhatsApp Cloud API (aprobado el 9 dic con lo propuesto) | Hecho; WhatsApp **probado solo en simulado**, clasificador medido con la IA real (9 dic, esfuerzo `medium`); apagado por defecto. Faltan prerrequisitos de Meta y la prueba real | `ec13397` `e7e37c0` |
+| W1 | Coordinación de entrega por WhatsApp Cloud API (aprobado el 9 dic con lo propuesto) | Hecho; clasificador medido con la IA real (9 dic, esfuerzo `medium`); apagado por defecto. **Meta listo el 11 dic** (sección 7); falta desplegar y la prueba real en producción | `ec13397` `e7e37c0` |
+| W2 | Aviso por Telegram cuando una coordinación pasa a una persona, e interruptores en el panel (WhatsApp general, por vendedor y Telegram). Aprobado el 11 dic | Hecho y probado en local en simulado; falta crear el bot y el grupo de Telegram y desplegar | `64fd873` `ff13d2a` `448f760` (diseño), `76b288b` (plan), `62a3473` `9c22e20` |
 | Atrás | Android 16: «atrás» cerraba la app tras cerrar un diálogo, en las dos apps (hallazgo) | Hecho | `2433f4d` |
 | Despliegue | `backend/Dockerfile` fija `ENV MODO_SALIENTE=real` para que producción no arranque en `dry-run` (10 dic, pedido del responsable antes de fusionar a `main`). Verificado construyendo la imagen desde una copia limpia | Hecho | ver `git log` |
 
-Pruebas al cerrar la sesión: backend 267 de 267 (18 suites), `app_clientes` 171 de 171, `app_rider` 171 de 171; `probar-alcance-listado.py` correcto; `probar-coordinacion-entrega.py` 92 de 92, `admin-coordinacion.mjs` 20 de 20, `probar-escaneo-vineta.py` 48 de 48, `probar-cobertura-locales.py` 17 de 17 y `admin-cobertura-locales.mjs` 9 de 9.
+Pruebas al cerrar la sesión del 11 dic: backend 297 de 297 (24 suites), `tsc --noEmit` y build limpios; admin 16 de 16 (Karma, primeras pruebas del admin) y build; `probar-coordinacion-entrega.py` 112 de 112 y `admin-coordinacion.mjs` 34 de 34. Del 9 dic, sin cambios desde entonces: `app_clientes` 171 de 171, `app_rider` 171 de 171, `probar-escaneo-vineta.py` 48 de 48, `probar-cobertura-locales.py` 17 de 17 y `admin-cobertura-locales.mjs` 9 de 9.
 
-Avisos que ya existían y no son de estos cambios: `flutter analyze` de `app_clientes` da 9 avisos; ESLint marca errores en `backend/src/modulos/repartidores/repartidores.servicio.ts` (líneas 75–112).
+Avisos que ya existían y no son de estos cambios: `flutter analyze` de `app_clientes` da 9 avisos; ESLint marca errores en otros módulos del backend (p. ej. `repartidores.servicio.ts`). **Ojo: `yarn lint` del backend lleva `--fix` y reformatea archivos ajenos**; para revisar sin tocar nada, `npx eslint <archivos>`.
 
 ## 4. Qué falta y de quién depende
 
 | # | Pendiente | Depende de |
 |---|---|---|
 | 1 | ~~C6: medir con la API real~~ **Hecho el 9 dic** (resultados en la sección C6 del reporte). Queda, si se quiere, medir otros formatos de viñeta: las 21 fotos eran manuscritas y del mismo tipo | Que el responsable aporte fotos de otros formatos y lo autorice |
-| 2 | **W1: activarlo.** Pasos en «Para activarlo» de la sección W1 del reporte | Número nuevo, token, *app secret* y plantillas aprobadas en Meta; autorización expresa para la prueba real con el número de prueba de Meta y su número personal |
+| 2 | **W1: activarlo.** Lo de Meta está hecho (sección 7). Falta desplegar, cambiar la URL del webhook al dominio de producción, la prueba real con la lista blanca y cambiar el canal | Fusión y despliegue (responsable); autorización expresa para la prueba real |
+| 2b | **W2: activarlo.** Crear el bot con @BotFather, el grupo y sacar el `chat_id`; poner `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` y `URL_PANEL_ADMIN` en producción; migración `20261211090000`; «Enviar aviso de prueba» | Responsable (el bot y el grupo); el `chat_id` lo puedo sacar yo con la API de Telegram si me pasa el token |
+| 2c | **Fusionar `feat/correcciones-dic-2026` a `main`** (fusión local, PR o dejarla) y restaurar los 4 archivos de entorno guardados en `stash@{0}` de `F:\delivery-system-docs` | Responsable. Ver sección 9 |
+| 2d | **Eliminar el bot de Baileys** (`confirmacion-entrega`). Ojo: Baileys también es el canal `WHATSAPP` de las notificaciones; eliminarlo exige decidir qué pasa con esos avisos | Diseño propio, aprobado antes de tocar nada |
 | 3 | ~~W1: clasificador con la IA real~~ y ~~botón «atrás» en Android 16~~ **Hechos el 9 dic** (sección W1 y «Hallazgos fuera de alcance» del reporte). Revisar la decisión anotada allí: «hoy sí, pero a cierta hora» pasa a un agente | — |
 | 4 | R4: prueba de extremo a extremo con un push real y escuchar la alarma en un teléfono | **Decidido el 9 dic: queda para después del despliegue.** No se envía ningún push desde este entorno |
 | 5 | S1: revisar los registros de acceso de producción (pasos en la sección S1 del reporte). El rol `CLIENTE` ya se quitó del registro público (`1c42c8e`); si el responsable prefiere conservarlo, revertir ese commit | El responsable: desde aquí no hay conexión a producción |
@@ -152,13 +156,59 @@ Control del proveedor simulado: `curl -s -X POST http://127.0.0.1:53111/__escena
 
 Implementado en `ec13397`. Todo el detalle está en `backend/src/modulos/coordinacion-entrega/README.md` y en la sección W1 del reporte.
 
-- Módulo nuevo `coordinacion-entrega`, con **tablas propias** (no reutiliza las de `confirmacion-entrega`, que sigue intacto). Cuál de los dos atiende los pedidos lo decide `COORDINACION_ENTREGA_CANAL` (`baileys` por defecto; en el `.env` local está en `cloud-api`).
-- En local todo queda como `SIMULADO`: `MODO_SALIENTE=dry-run`, sin token ni número de Meta y `WHATSAPP_LISTA_BLANCA` vacía (el preflight falla si no lo está). **No cambiar nada de eso sin autorización expresa.**
+**Meta (11 dic).** Ids, estado y lo que falta en `entorno-local/generado/meta/LEEME.md` (fuera de git: los ids de Meta no se versionan). En resumen: cuenta de WhatsApp Business y app de Meta propias de Rapix dentro de la empresa del responsable, número registrado en la Cloud API con método de pago, **las tres plantillas aprobadas**, app publicada y suscrita, webhook (`messages`) verificado contra un backend local en el puerto 3101 a través de un túnel temporal del responsable. Llegó un mensaje real con firma válida y, con autorización expresa, una plantilla de prueba enviada a mano a la Graph API llegó al teléfono del responsable. Pendiente: aprobación del nombre visible «Rapix», y que **la URL del webhook en Meta sigue apuntando al túnel**: hay que cambiarla al desplegar. El token real y el número están en `entorno-local/generado/meta/whatsapp-produccion.env`; nunca en `backend/.env`.
+
+- Módulo nuevo `coordinacion-entrega`, con **tablas propias** (no reutiliza las de `confirmacion-entrega`, que sigue intacto). Cuál de los dos atiende los pedidos lo decide `COORDINACION_ENTREGA_CANAL` (`baileys` por defecto; en el `.env` local también está en `baileys`: para probar W1 o W2 se cambia a `cloud-api` como en la sección 7b).
+- En local todo queda como `SIMULADO`: `MODO_SALIENTE=dry-run`, sin token ni número de Meta y `WHATSAPP_LISTA_BLANCA` vacía (el preflight falla si no lo está). En `backend/.env` están el *app secret* y el verify token reales de la app «Rapix» (sin el token de envío no sale nada). **No cambiar nada de eso sin autorización expresa.**
 - Verificación: `python -I entorno-local/scripts/probar-coordinacion-entrega.py` (necesita el backend y el proveedor simulado de Anthropic; `--conservar` deja los datos inventados y `--limpiar` los borra) y `node entorno-local/scripts/admin-coordinacion.mjs` (necesita el admin en `:4300` y los datos conservados).
 - Clasificador con la IA real: `node entorno-local/scripts/medir-clasificador-coordinacion.mjs` (52 mensajes inventados, ≈ 0,02 USD por tanda; no necesita el backend; requiere autorización). El flujo completo con la IA real se hace como en C6: `ANTHROPIC_BASE_URL=` vacío, `arrancar-backend.ps1 -ConAnthropic` y `probar-coordinacion-entrega.py`; fallan por diseño las dos comprobaciones que comparan con las respuestas fijas del simulado. Al terminar, volver a poner la URL del simulado.
 - El proveedor simulado de Anthropic también responde al clasificador de W1, con reglas fijas (`clasificar()` en `anthropic-simulado.mjs`): una frase que no contemple se clasifica como «no entendido».
 - Para la prueba real hará falta el MCP de Meta o el panel de desarrolladores para registrar las plantillas (texto exacto en `guion.ts`) y configurar el webhook. Solo con el número de prueba de Meta y el número personal que dé el responsable, en `WHATSAPP_LISTA_BLANCA`.
 - Al detener `ng serve` desde una tarea en segundo plano puede quedar vivo el proceso `node` en el puerto 4300: comprobarlo con `netstat -ano | grep ":4300 "` y detener ese proceso.
+
+## 7b. W2: dónde quedó
+
+Implementado en `62a3473`, con la corrección de la revisión final en `9c22e20` (diseño en la sección W2 de `DISENOS_FASE_4.md`; plan en `docs/superpowers/plans/2026-12-11-w2-telegram-interruptores.md`; detalle y pasos de activación en el README del módulo, sección «Interruptores y aviso por Telegram»; endpoints en `API_ENDPOINTS.md`).
+
+- **Aviso por Telegram** en cada escalada salvo `TOMADA_POR_AGENTE`: código del paquete, motivo y enlace `URL_PANEL_ADMIN/coordinacion-entregas?hilo=<id>`; sin datos del destinatario. Pasa por la compuerta (`[DRY-RUN] canal=TELEGRAM` en local) y un fallo de Telegram no afecta la escalada.
+- **Interruptores** (tabla `ajustes_coordinacion`, fila `global`; columna `perfiles_vendedor.coordinacionWhatsappActiva`), con auditoría y «Último cambio» en el panel: WhatsApp general (Configuración), por vendedor (Usuarios › detalle) y Telegram (Configuración, con «Enviar aviso de prueba»).
+- **Admin:** franja de aviso en la bandeja con WhatsApp apagado; `?hilo=` abre la conversación; sin sesión o con la sesión caducada, el inicio de sesión guarda `?retorno=` (solo rutas internas) y vuelve. El interceptor ahora hace **una sola renovación del token** aunque fallen varias peticiones a la vez (antes cada una renovaba, el backend revoca el token en el primer uso y la sesión se cerraba; afectaba a todo el panel). Son las primeras pruebas unitarias del admin (`npx ng test --watch=false --browsers=ChromeHeadless`).
+- No toca el bot de Baileys.
+- Migración `20261211090000_agregar_ajustes_coordinacion` aplicada solo en la base local.
+
+**Cómo se probó en local (y cómo repetirlo).** El `.env` local no sirve tal cual para W1/W2 porque tiene el canal en `baileys`, el *app secret* real (las pruebas firman los webhooks con uno de prueba) y la API real de Anthropic. Se hace así, y al final se deja como estaba:
+
+```bash
+cd /f/rapix-dic
+cp backend/.env entorno-local/generado/meta/backend.env.respaldo     # respaldo (generado/ está fuera de git)
+# En backend/.env, temporalmente:
+#   COORDINACION_ENTREGA_CANAL=cloud-api
+#   WHATSAPP_APP_SECRET=secreto-local-de-prueba
+#   WHATSAPP_WEBHOOK_VERIFY_TOKEN=token-local-de-prueba
+#   ANTHROPIC_BASE_URL=http://127.0.0.1:53111        (requiere permiso del responsable: ver sección 9)
+#   URL_PANEL_ADMIN=http://localhost:4300
+node entorno-local/scripts/anthropic-simulado.mjs 53111                    # en segundo plano
+pwsh -NoProfile -File F:/rapix-dic/entorno-local/scripts/arrancar-backend.ps1   # en segundo plano
+python -I entorno-local/scripts/probar-coordinacion-entrega.py              # 112 comprobaciones (sección 7b = W2)
+cd admin && yarn start --port 4300                                          # en segundo plano
+python -I entorno-local/scripts/probar-coordinacion-entrega.py --conservar
+node entorno-local/scripts/admin-coordinacion.mjs entorno-local/generado/capturas/w2   # 32 comprobaciones y capturas
+python -I entorno-local/scripts/probar-coordinacion-entrega.py --limpiar
+cp entorno-local/generado/meta/backend.env.respaldo backend/.env              # dejarlo como estaba
+```
+
+**Revisión final (11 dic, revisor independiente):** sin problemas críticos; el importante (el enlace perdía la conversación con la sesión caducada) quedó corregido en `9c22e20`. Quedan, aplazados por menores:
+
+1. `PATCH /coordinacion-entrega/ajustes` con `null` responde 500 en vez de 400 (`@IsOptional` deja pasar `null`).
+2. La auditoría de los interruptores no es atómica: si dos administradores cambian el mismo a la vez, «Último cambio» puede no coincidir con el valor.
+3. Un Telegram lento retrasa hasta 5 s la respuesta del bot al destinatario (la escalada espera al aviso).
+4. `?hilo=` no se valida como UUID en el admin (solo provoca lecturas sin sentido).
+5. La consulta de «Último cambio» no usa índice: añadir `tipoEntidad` al filtro.
+6. Faltan pruebas unitarias de la confirmación al apagar (como comportamiento) y de las cuatro condiciones combinadas.
+
+**Para que lo decida el responsable:** el aviso lleva el código de seguimiento, y el seguimiento público (`GET /pedidos/seguimiento/:codigo`) devuelve nombre y dirección del destinatario. Lo pide el diseño y el grupo es del equipo, pero si el grupo se filtrara, con esos códigos se consultarían esos datos.
+
+Las capturas del 11 dic están en `entorno-local/generado/capturas/w2/`. La plantilla del panel tapa la página con una animación de carga al navegar: los scripts de Puppeteer deben esperar a que se quite antes de pulsar.
 
 ## 8. Tropiezos ya resueltos (para no repetirlos)
 
@@ -182,8 +232,10 @@ Notas técnicas de la API de Claude usadas en C6: `client.messages.parse` con `o
 
 ## 9. Siguientes pasos, en orden
 
-1. Leer este archivo, la tabla «Estado» y «Decisiones pendientes» de `REPORTE_CORRECCIONES.md`.
-2. C6, C4, el clasificador de W1, el botón «atrás» y el registro del rol `CLIENTE` ya están cerrados (9 dic). Desde el 10 dic, por decisión del responsable, `ANTHROPIC_BASE_URL` está **vacío** en `backend/.env`: el backend usa la API real de Anthropic, que solo se alcanza arrancando con `-ConAnthropic` (sin ese interruptor la guardia la bloquea y «Escanear viñeta» y el clasificador de W1 fallan). No volver a poner el simulado sin preguntar.
-3. Si el responsable trae las credenciales de Meta y autoriza la prueba real de W1: seguir «Para activarlo» del reporte, empezando por el número de prueba y la lista blanca.
-4. Sin su respuesta no queda nada más que avanzar.
-5. El push y la fusión de la rama los decide y hace el responsable.
+1. Leer este archivo, `entorno-local/generado/meta/LEEME.md`, la tabla «Estado» y «Decisiones pendientes» de `REPORTE_CORRECCIONES.md`.
+2. Estado de `backend/.env` al cerrar el 11 dic (restaurado del respaldo tras las pruebas de W2): `ANTHROPIC_BASE_URL` **vacío** (API real de Anthropic, solo alcanzable con `-ConAnthropic`; decisión del responsable del 10 dic: no volver a poner el simulado sin preguntar, salvo para una tanda de pruebas autorizada y deshaciéndolo al final), `COORDINACION_ENTREGA_CANAL=baileys`, `MODO_SALIENTE=dry-run`, *app secret* y verify token reales de Meta, sin token de envío, `WHATSAPP_LISTA_BLANCA` vacía y sin variables de Telegram. Procesos apagados.
+3. **Fusión de la rama** (la decide y hace el responsable): opciones fusión local, PR o dejarla. Antes de fusionar en `F:\delivery-system-docs`, los 4 archivos de entorno del responsable están en `stash@{0}` («entornos locales con keys (no commitear)»): **nunca commitearlos**. Tras la fusión, `git stash pop`; en `app_clientes/lib/.../entorno.dart` queda `googleClientIdWeb` duplicado: borrar el bloque con `defaultValue: ''` (el de la rama) y conservar el del responsable, sin commitear.
+4. **Despliegue** (responsable): respaldo de la base y `prisma migrate deploy` (6 migraciones de la rama, una mueve `programadoPara` +6 h; la de W2 solo añade); la imagen fija `MODO_SALIENTE=real`; variables de W1, W2 y `ANTHROPIC_API_KEY` (lista en `entorno-local/generado/meta/LEEME.md`); subir la versión de las apps; comprobar que el servidor del panel sirve `index.html` en rutas profundas (el enlace del aviso abre `/coordinacion-entregas?hilo=…` directamente).
+5. Tras desplegar: cambiar la URL del webhook en la app «Rapix» de Meta al dominio de producción; prueba real de W1 con la lista blanca (con autorización); crear el bot y el grupo de Telegram y pulsar «Enviar aviso de prueba»; prueba de R4 con push real.
+6. Eliminar el bot de Baileys: primero un diseño (afecta también al canal `WHATSAPP` de las notificaciones), aprobado antes de tocar código.
+7. El push lo decide y hace el responsable.

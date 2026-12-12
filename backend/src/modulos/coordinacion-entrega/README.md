@@ -151,7 +151,7 @@ El conector MCP de Meta no sirve para enviar estas plantillas: no manda `paramet
 - Unitarias: `yarn test coordinacion-entrega` (máquina, fechas, interpretación, webhook, interruptores, Telegram y controlador).
 - De extremo a extremo, por HTTP y con webhooks simulados y firmados: `entorno-local/scripts/probar-coordinacion-entrega.py` (crea datos inventados y los borra).
 - De extremo a extremo de W2 (sección «7b» del mismo script): los cinco endpoints con sus 401/403/400/404, apagar WhatsApp y comprobar que un paquete recogido no abre conversación ni sale el recordatorio, vendedor apagado, escalada con `[DRY-RUN] canal=TELEGRAM` en el log y el aviso de prueba. Deja los interruptores como estaban.
-- Admin: `entorno-local/scripts/admin-coordinacion.mjs` (bandeja y conversación de W1; interruptores, franja de aviso y enlace `?hilo=` sin sesión de W2).
+- Admin: `entorno-local/scripts/admin-coordinacion.mjs` (bandeja y conversación de W1; interruptores, franja de aviso y enlace `?hilo=` sin sesión y con la sesión caducada de W2).
 - Clasificador contra la API real de Claude, solo con mensajes inventados: `node entorno-local/scripts/medir-clasificador-coordinacion.mjs` (lee la clave de `backend/.env`, no necesita el backend y solo deja salir hacia `api.anthropic.com`). Requiere autorización del responsable: cada tanda son 52 llamadas reales (≈ 0,02 USD). Resultados del 9 dic en `REPORTE_CORRECCIONES.md`, sección W1.
 
 Todo lo anterior corre en `dry-run`. El único envío real fue la plantilla de prueba del 11 dic, autorizado y hecho a mano, fuera del backend.
