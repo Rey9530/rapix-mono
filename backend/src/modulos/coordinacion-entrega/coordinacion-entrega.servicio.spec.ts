@@ -5,6 +5,8 @@ import type { AjustesCoordinacionServicio } from './ajustes-coordinacion.servici
 import { CoordinacionEntregaServicio } from './coordinacion-entrega.servicio.js';
 
 function crear(opciones: {
+  /** `COORDINACION_ENTREGA_CANAL`; por defecto `cloud-api`. */
+  canal?: string;
   whatsappActivo: boolean;
   vendedor?: {
     coordinacionWhatsappActiva: boolean;
@@ -13,7 +15,9 @@ function crear(opciones: {
 }) {
   const config = {
     get: (clave: string) =>
-      clave === 'COORDINACION_ENTREGA_CANAL' ? 'cloud-api' : undefined,
+      clave === 'COORDINACION_ENTREGA_CANAL'
+        ? (opciones.canal ?? 'cloud-api')
+        : undefined,
   } as unknown as ConfigService;
   const findUnique = jest.fn(() =>
     Promise.resolve({
@@ -31,9 +35,14 @@ function crear(opciones: {
       },
     }),
   );
-  const $transaction = jest.fn();
+  // Pasar la compuerta lleva a abrir la conversación en una transacción: aquí
+  // falla con un error reconocible, que las pruebas usan como señal.
+  const $transaction = jest.fn(() =>
+    Promise.reject(new Error(ABRE_LA_CONVERSACION)),
+  );
   const prisma = {
     pedido: { findUnique },
+    bajaWhatsapp: { count: () => Promise.resolve(0) },
     $transaction,
   } as unknown as PrismaServicio;
   const ajustes = {
@@ -55,6 +64,51 @@ function crear(opciones: {
   );
   return { servicio, findUnique, $transaction };
 }
+
+const ABRE_LA_CONVERSACION = 'abre la conversación';
+
+describe('CoordinacionEntregaServicio.iniciarParaPedido: las cuatro condiciones para escribir', () => {
+  // canal · WhatsApp general · vendedor · consentimiento → resultado. Se
+  // escribe solo con las cuatro; si no, gana la primera que falte en ese orden.
+  it.each([
+    ['cloud-api', true, true, true, ABRE_LA_CONVERSACION],
+    ['cloud-api', true, true, false, 'SIN_CONSENTIMIENTO'],
+    ['cloud-api', true, false, true, 'VENDEDOR_PAUSADO'],
+    ['cloud-api', true, false, false, 'VENDEDOR_PAUSADO'],
+    ['cloud-api', false, true, true, 'PAUSADA'],
+    ['cloud-api', false, true, false, 'PAUSADA'],
+    ['cloud-api', false, false, true, 'PAUSADA'],
+    ['cloud-api', false, false, false, 'PAUSADA'],
+    ['baileys', true, true, true, 'CANAL_APAGADO'],
+    ['baileys', true, true, false, 'CANAL_APAGADO'],
+    ['baileys', true, false, true, 'CANAL_APAGADO'],
+    ['baileys', true, false, false, 'CANAL_APAGADO'],
+    ['baileys', false, true, true, 'CANAL_APAGADO'],
+    ['baileys', false, true, false, 'CANAL_APAGADO'],
+    ['baileys', false, false, true, 'CANAL_APAGADO'],
+    ['baileys', false, false, false, 'CANAL_APAGADO'],
+  ] as const)(
+    'canal=%s, general=%s, vendedor=%s, consentimiento=%s → %s',
+    async (canal, general, vendedor, consentimiento, esperado) => {
+      const { servicio, $transaction } = crear({
+        canal,
+        whatsappActivo: general,
+        vendedor: {
+          coordinacionWhatsappActiva: vendedor,
+          contactoWhatsappAutorizadoEn: consentimiento ? new Date() : null,
+        },
+      });
+      const inicio = servicio.iniciarParaPedido('pedido-1');
+      if (esperado === ABRE_LA_CONVERSACION) {
+        await expect(inicio).rejects.toThrow(ABRE_LA_CONVERSACION);
+        expect($transaction).toHaveBeenCalledTimes(1);
+      } else {
+        await expect(inicio).resolves.toBe(esperado);
+        expect($transaction).not.toHaveBeenCalled();
+      }
+    },
+  );
+});
 
 describe('CoordinacionEntregaServicio.iniciarParaPedido con interruptores', () => {
   it('con WhatsApp general apagado no inicia', async () => {
