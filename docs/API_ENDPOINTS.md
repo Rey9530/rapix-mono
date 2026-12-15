@@ -301,6 +301,13 @@ Crear un pedido.
 >
 > `GET /pedidos/contexto-vendedor` devuelve además `locales` (misma forma que `GET /usuarios/yo/locales`) para que la app muestre el selector, y `GET /pedidos/:id` incluye `localId` y `local: { id, nombre }` (`null` en pedidos anteriores a los locales).
 
+> **Monto a cobrar: `valorPaquete` o `montoContraEntrega` (15 dic 2026).** Con `metodoPago = CONTRA_ENTREGA` hace falta uno de los dos, **nunca ambos** (`400 PEDIDO_MONTO_DUPLICADO`):
+>
+> - `valorPaquete` (lo que envía la app del vendedor): el valor del producto. El backend guarda `montoContraEntrega = valorPaquete + envío que el vendedor paga al recoger` (el `costoEnvio` si se factura `POR_ENVIO`; 0 con paquete recargado), con la facturación resuelta en la misma transacción. Ejemplo: `valorPaquete: 7` y envío $3 → `montoContraEntrega: "10.00"`. El cliente paga $10, el vendedor paga $3 al recoger y se le depositan $10.
+> - `montoContraEntrega` (admin, apps anteriores): el total que paga el destinatario, tal cual.
+>
+> `valorPaquete` con otro método de pago → `400 PEDIDO_VALOR_PAQUETE_SIN_CONTRA_ENTREGA`; cero, negativo o no numérico → `400`. No se guarda aparte: la respuesta trae `montoContraEntrega` y `costoEnvio`.
+
 > **`programadoPara` y zona horaria.** Si el valor trae zona (`Z` o `±hh:mm`) se respeta. Si **no** la trae (`2025-04-23T00:00:00.000` o solo `2025-04-23`) se interpreta como hora de El Salvador (UTC-6), no como hora del servidor. Las apps envían el día elegido como medianoche de El Salvador (`2025-04-23T00:00:00-06:00`). Lo mismo aplica a `PATCH /pedidos/:id`.
 
 **Response** `201`:
@@ -376,12 +383,14 @@ Incluye además los **totales que debe cobrar el repartidor**, calculados con la
 | `totalACobrarRecogida` | `costoEnvio` si `modoFacturacion = POR_ENVIO`; si no, `"0.00"` | Al vendedor, al recoger (movimiento `COBRO_RECOGIDA`) |
 | `totalACobrarEntrega` | `montoContraEntrega` si `metodoPago = CONTRA_ENTREGA`; si no, `"0.00"` | Al destinatario, al entregar (movimiento `COBRO_ENTREGA`) |
 
-Ambos son texto con dos decimales (`"19.00"`). El costo de envío **nunca** se suma a lo que paga el destinatario; `valorDeclarado` no entra en ningún cobro.
+Ambos son texto con dos decimales (`"19.00"`). En la entrega no se suma nada aparte: si el pedido se creó con `valorPaquete`, el envío ya va dentro de `montoContraEntrega` (por eso el vendedor lo recupera en el depósito). `valorDeclarado` no entra en ningún cobro.
 
 ### `GET /pedidos/seguimiento/:codigoSeguimiento`
 **Público** (sin auth) — para que el cliente final consulte su pedido.
 
 ### `PATCH /pedidos/:id` 🔒 `VENDEDOR` o `ADMIN` (antes de asignación)
+
+Acepta `valorPaquete` igual que `POST /pedidos`: el backend guarda `montoContraEntrega = valorPaquete + envío al recoger`, con el `modoFacturacion` y el `costoEnvio` ya guardados en el pedido. Mismas validaciones (no junto con `montoContraEntrega`; solo si el método de pago, el nuevo o el actual, es `CONTRA_ENTREGA`). El historial lo registra como cambio de «monto contra entrega».
 
 ### `POST /pedidos/:id/cancelar` 🔒
 ```json

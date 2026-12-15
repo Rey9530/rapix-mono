@@ -111,10 +111,36 @@ y el contexto del vendedor viven en Riverpod (`FutureProvider.autoDispose`).
   fecha siempre tiene un valor.
 - `_BarraInferiorCrear` (`ConsumerWidget`) — la barra inferior con costo
   dinámico y botón "Crear pedido".
-- `_ResumenCostoEnvio` — dentro de la barra, pinta loading/error/data del
-  preview. Si `preview.value.debeMostrarse == false` (caso PAQUETE), muestra
-  "Cubierto por tu paquete activo · 1 envío del paquete". Si no, muestra el
-  monto formateado con `NumberFormat.currency(locale: 'es', symbol: '$')`.
+- `ResumenCobro` (`desglose_cobro.dart`) — dentro de la barra y en el diálogo
+  de confirmación. Muestra «Paquete $7.00», «Envío + $3.00» y, tras una línea,
+  **«Total a cobrar a tu cliente $10.00»**. Con paquete recargado
+  (`debeMostrarse == false`) el envío dice «Incluido en tu paquete» y el total
+  es el valor del paquete. Mientras carga, el envío dice «Calculando…»; si
+  falla, «No disponible» y el total «Se calcula al crear». Usa
+  `preview.valueOrNull` (en Riverpod 2, `AsyncError.value` relanza el error).
+  Montos con `formatoDinero` (`NumberFormat.currency(locale: 'en_US', symbol: '$')`).
+
+#### Valor del paquete + envío = total (15 dic 2026)
+
+El vendedor escribe en **«VALOR DEL PAQUETE»** lo que vale su producto (ayuda:
+«Lo que vale tu producto. El envío se suma solo.»). La app manda
+`valorPaquete` y el **backend** guarda `montoContraEntrega = valor + envío que
+el vendedor paga al recoger`. Ejemplo: paquete $7, envío $3 → el repartidor
+cobra $10 al cliente; el vendedor paga $3 al recoger y se le depositan $10.
+La suma que se ve en pantalla es solo informativa: el monto real lo calcula el
+backend con la facturación vigente. Antes del diálogo, `_enviar()` vuelve a
+pedir `previewCostoEnvioProvider` para mostrar el costo actual.
+
+Si se escanea una viñeta con monto, se pone en «Valor del paquete» con el
+aviso ámbar «La viñeta dice cobrar $X. Aquí va solo el valor del paquete: el
+envío se suma aparte.» (`avisoDeCampo` en `escaneo_vineta/escaneo_vineta.dart`),
+porque la viñeta suele traer el total.
+
+En el detalle (`pedido_detalle_pantalla.dart`), `_SeccionDesglose` muestra
+PAQUETE, ENVÍO (LO PAGAS TÚ AL RECOGER) y TOTAL A COBRAR A TU CLIENTE. El
+valor del paquete sale de `Pedido.valorPaquete` (`montoContraEntrega` menos
+`envioAlRecoger`). `_EditorPago` se precarga con ese valor, muestra «+ envío
+$3.00 = Total a cobrar a tu cliente $10.00» en vivo y guarda `valorPaquete`.
 
 #### Resolución del contexto del vendedor
 
@@ -149,26 +175,20 @@ actualizar el perfil — la pantalla **no** revienta porque el backend devuelve
 `_mostrarConfirmacion()` arma un `AlertDialog` modal con:
 - Título "¿Confirmar pedido?"
 - Mensaje "¿Estás seguro de que los datos del pedido son correctos?"
-- Filas de resumen: Cliente, Dirección, Fecha de entrega, Monto a cobrar al
-  cliente (solo si CONTRA_ENTREGA), Costo de envío (solo si
-  `preview.debeMostrarse`).
+- Filas de resumen: Sale de, Cliente, Dirección, Fecha de entrega y, si es
+  CONTRA_ENTREGA, el mismo `ResumenCobro` de la barra (paquete + envío = total).
 - Acciones: `TextButton("Cancelar")` y `FilledButton("Sí, crear pedido")`.
 
 Estilo alineado con los otros diálogos del proyecto
 (`perfil_pantalla.dart:814-840`, `paquetes_tienda_pantalla.dart:57-76`).
 
-#### Nota informativa CONTRA_ENTREGA
+#### Nota informativa del envío
 
-En la barra inferior, sobre el bloque del costo y el botón, aparece un banner
-ámbar (`TokensRapix.ambar.withValues(alpha: 0.18)` de fondo + borde) cuando:
+Debajo del total aparece una nota ámbar cuando el envío se suma (se factura
+por envío y el costo ya cargó):
 
-```
-metodoPago == 'CONTRA_ENTREGA' AND preview.value.debeMostrarse == true
-```
-
-Texto:
-> "Si el cliente pagará el paquete más el envío, el total a pagar debe ser
-> la suma de ambos para que el rider cobre lo correcto."
+> "El envío ($3.00) se lo pagas al repartidor al recoger. Se lo cobramos a tu
+> cliente y te vuelve en tu depósito."
 
 Cuando el método de pago no es CONTRA_ENTREGA o el vendedor tiene paquete
 activo (no se cobra al entregar), el banner desaparece.
@@ -261,10 +281,12 @@ Lista de casos a probar:
 
 | Caso | Setup | Esperado |
 |---|---|---|
-| Vendedor con paquete activo | crearle un `PaqueteRecargado` desde admin | Barra inferior dice "Cubierto por tu paquete activo · 1 envío del paquete". El banner de CONTRA_ENTREGA **no** aparece aunque el método sea contra-entrega. |
-| Vendedor sin paquete con regla vigente | seed default | Barra muestra "Costo de envío a pagar al entregar: $X.XX" con el precio de la última regla creada. |
-| Vendedor sin paquete sin regla | desactivar reglas POR_ENVIO desde admin | Barra muestra "$3.00" (fallback). |
-| Método PREPAGADO | seleccionar Prepagado en la UI | El banner ámbar desaparece. El monto sigue mostrándose si aplica. |
+| Valor del paquete $7, envío $3 | seed default | Barra y diálogo: «Paquete $7.00», «Envío + $3.00», «Total a cobrar a tu cliente $10.00». El pedido se guarda con `montoContraEntrega` 10.00. |
+| Vendedor con paquete activo | crearle un `PaqueteRecargado` desde admin | Envío «Incluido en tu paquete», total = valor del paquete, sin nota ámbar. |
+| Vendedor sin paquete con regla vigente | seed default | El envío muestra el precio de la última regla creada. |
+| Vendedor sin paquete sin regla | desactivar reglas POR_ENVIO desde admin | El envío muestra "$3.00" (fallback). |
+| Método PREPAGADO | seleccionar Prepagado en la UI | Desaparecen el campo «Valor del paquete», el resumen y la nota. |
+| Editar pago en el detalle | pedido con paquete $7, cambiar a 8 | «+ envío $3.00 = Total a cobrar a tu cliente $11.00»; al guardar, el desglose muestra $8 + $3 = $11. |
 | Botón "Crear pedido" sin completar | dejar nombre vacío | El formulario muestra los errores en línea y no envía. |
 | Cancelar el AlertDialog | pulsar "Cancelar" | No se hace POST, el botón vuelve a estar disponible. |
 | Confirmar el AlertDialog | pulsar "Sí, crear pedido" | POST con `programadoPara` = la fecha elegida; al éxito navega a `/pedidos/$id`. |

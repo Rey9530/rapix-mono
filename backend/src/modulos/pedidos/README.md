@@ -215,7 +215,8 @@ Archivo: `dto/crear-pedido.dto.ts`.
 | `pesoPaqueteKg` | number | — | `@IsPositive()` |
 | `valorDeclarado` | number | — | `@IsPositive()` |
 | `metodoPago` | enum | ✅ | `CONTRA_ENTREGA \| PREPAGADO \| TARJETA \| TRANSFERENCIA` |
-| `montoContraEntrega` | number | condicional | obligatorio si `metodoPago=CONTRA_ENTREGA` (validación cruzada en el servicio) |
+| `montoContraEntrega` | number | condicional | total que paga el destinatario. Con `metodoPago=CONTRA_ENTREGA` hace falta este o `valorPaquete` (validación cruzada en el servicio) |
+| `valorPaquete` | number | condicional | `@IsPositive()`. Valor del producto (lo manda la app del vendedor). El servicio guarda `montoContraEntrega = valorPaquete + envío al recoger`. Solo con `CONTRA_ENTREGA` y nunca junto con `montoContraEntrega` |
 | **`programadoPara`** | **string ISO 8601** | **✅ (nuevo)** | `@IsDateString()` + `@IsNotEmpty()` |
 
 Body adicional: campo multipart `foto` (opcional). Si viene, se valida
@@ -240,7 +241,10 @@ Orden de operaciones (`pedidos.servicio.ts:136-`):
 4. Si hay coordenadas de destino, resolver zona destino. Si no hay zona →
    `400 PEDIDO_ZONA_INVALIDA_DESTINO`.
 5. Validación cruzada: `metodoPago='CONTRA_ENTREGA'` requiere
-   `montoContraEntrega`. Si falta → `400`.
+   `montoContraEntrega` o `valorPaquete`. Si faltan los dos → `400`. Los dos
+   a la vez → `400 PEDIDO_MONTO_DUPLICADO`; `valorPaquete` con otro método de
+   pago → `400 PEDIDO_VALOR_PAQUETE_SIN_CONTRA_ENTREGA`
+   (`errorDeValorPaquete` en `cobros-pedido.ts`).
 6. Validar foto (`ArchivosServicio.validar`) antes de crear.
 7. Generar `codigoSeguimiento` único (`CodigoSeguimientoServicio.generar`).
 8. **Transacción Prisma:**
@@ -257,7 +261,13 @@ Orden de operaciones (`pedidos.servicio.ts:136-`):
       `estado='AGOTADO'` y guardar flag para emitir evento.
    4. `tx.pedido.create({ ... })` con `modoFacturacion`, `costoEnvio`,
       `paqueteRecargadoId`, `programadoPara: new Date(dto.programadoPara)`,
-      `estado: 'PENDIENTE_ASIGNACION'`.
+      `estado: 'PENDIENTE_ASIGNACION'`. Si vino `valorPaquete`,
+      `montoContraEntrega = montoContraEntregaDesdeValorPaquete(valorPaquete, billing)`:
+      el valor más el envío que el vendedor paga al recoger (`costoEnvio` con
+      `POR_ENVIO`, 0 con `PAQUETE`), sumado en centavos. Así el destinatario
+      paga producto + envío y el depósito le devuelve el envío al vendedor.
+      `PATCH /pedidos/:id` hace lo mismo con la facturación ya guardada en el
+      pedido.
    5. `tx.eventoPedido.create({ estado: 'PENDIENTE_ASIGNACION' })`.
 9. Emitir `EventosDominio.PedidoCreado` (in-process EventEmitter2).
 10. Si el paquete quedó agotado → emitir `EventosDominio.PaqueteAgotado`.

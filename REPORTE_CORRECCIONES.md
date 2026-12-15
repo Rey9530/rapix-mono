@@ -15,6 +15,7 @@ Rama: `feat/correcciones-dic-2026` (sin push, un commit por ítem). Todo se prob
 | C7 – Comprobantes de entrega no se ven en la app del cliente | Bug (solicitado el 8 dic) | ✅ Completado |
 | A1 – Deshabilitar repartidores por zona para la asignación | Bug + mejora (solicitado el 8 dic) | ✅ Completado (requiere volver a guardar la zona tras desplegar) |
 | R3 – Un solo «Total a cobrar» | Mejora | ✅ Hecho (opción A: solo el monto contra entrega) |
+| Ajuste a R3 – Valor del paquete + envío = total (15 dic) | Mejora | ✅ Hecho en `feature/valor-paquete-mas-envio` (sin fusionar ni push) |
 | C1 – Limitar notificaciones al vendedor | Mejora | ✅ Completado |
 | C2 – Nombre del destinatario en plantillas | Mejora | ✅ Completado |
 | C4 – Múltiples locales | Mejora | ✅ Completado, con el mapa de cobertura del admin por local desde el 9 dic (ver notas de despliegue y puntos impactados) |
@@ -670,6 +671,62 @@ Capturas (fuera de git, solo con datos de prueba): `entorno-local/generado/captu
 - El caso «envío pagado por el destinatario» que menciona el encargo **no existe en el sistema**: no hay campo ni regla para ello. Con la opción A, el vendedor que quiera trasladar el envío lo suma al monto a cobrar (la app se lo indica). Si se quiere como opción explícita al crear el pedido, es un cambio de modelo, caja y depósitos.
 - 7 de los 58 pedidos con cobro de entrega en caja figuran hoy como asignados o en reparto: son los que el script local de R2 reactivó para tener datos de ruta, no un defecto del sistema.
 - El admin no cambia: su detalle de pedido muestra los campos por separado y no calculaba ningún total.
+
+### Ajuste a R3 (15 dic): «valor del paquete + envío = total»
+
+**Problema.** Con R3 el campo de la app del vendedor pasó a ser «MONTO A COBRAR» (lo que paga el destinatario, sin envío), con la nota «si quieres que lo pague él, súmalo al monto». Los vendedores se confundían con qué precio poner. Antes de R3 escribían el valor del paquete ($7), la app sumaba el envío (+$3) y mostraba el total ($10). Pero solo mandaba los $7, y eso era lo que se cobraba y se depositaba.
+
+**Decisión (15 dic).**
+1. El dinero queda como antes. El repartidor cobra $10 al cliente. El vendedor paga los $3 al recoger y se le depositan $10, así que le quedan $7. Caja, cierre y depósitos no cambian.
+2. Si se escanea una viñeta, su monto va a «Valor del paquete», resaltado en ámbar con un aviso para revisarlo.
+
+**Cómo funciona.** La app manda `valorPaquete` y **el backend** guarda `montoContraEntrega = valorPaquete + envío que el vendedor paga al recoger`. El envío es el `costoEnvio` si se factura por envío; con paquete recargado es 0. La facturación se resuelve en la misma transacción, así que la app sigue sin calcular dinero (principio de R3). Como `montoContraEntrega` ya es lo que paga el cliente, la regla de `cobros-pedido.ts`, la caja, el cierre, los depósitos, la app del repartidor y el admin quedan bien sin tocarlos.
+
+| Paso | Dinero (paquete $7, envío $3) |
+|---|---|
+| Al recoger, el vendedor paga al repartidor | $3 (`COBRO_RECOGIDA`) |
+| Al entregar, el cliente paga al repartidor | $10 (`COBRO_ENTREGA`) |
+| Depósito al vendedor | $10 → neto $7 |
+
+*Backend* (commit `3b74bce`)
+
+- `POST /pedidos` y `PATCH /pedidos/:id` aceptan `valorPaquete`. Si llega junto con `montoContraEntrega` → `400 PEDIDO_MONTO_DUPLICADO`; con otro método de pago → `400 PEDIDO_VALOR_PAQUETE_SIN_CONTRA_ENTREGA`. El admin y las apps anteriores siguen mandando `montoContraEntrega` (el total) y se guarda tal cual.
+- `montoContraEntregaDesdeValorPaquete` y `errorDeValorPaquete` en `cobros-pedido.ts`. La suma se hace en centavos (0.10 + 0.20 = 0.30).
+- En el PATCH se usa la facturación ya guardada en el pedido. El historial lo registra como «monto contra entrega».
+
+*App del cliente*
+
+- Crear pedido: el campo se llama «VALOR DEL PAQUETE», con la ayuda «Lo que vale tu producto. El envío se suma solo.». La barra inferior y el diálogo de confirmación muestran «Paquete $7.00», «Envío + $3.00» y **«Total a cobrar a tu cliente $10.00»**. La nota dice: «El envío ($3.00) se lo pagas al repartidor al recoger. Se lo cobramos a tu cliente y te vuelve en tu depósito.» Con paquete recargado, el envío sale como «Incluido en tu paquete». Antes de confirmar se vuelve a pedir el costo del envío.
+- Detalle: PAQUETE, ENVÍO (LO PAGAS TÚ AL RECOGER) y TOTAL A COBRAR A TU CLIENTE. Editar pago se precarga con el valor del paquete y muestra «+ envío = total» en vivo.
+- Escaneo: «La viñeta dice cobrar $X. Aquí va solo el valor del paquete: el envío se suma aparte.»
+- De paso se corrigieron dos cosas:
+  - Un cierre inesperado latente: el resumen leía `AsyncError.value`, que en Riverpod 2 relanza el error si falla la vista previa del envío. Ahora usa `valueOrNull`.
+  - Los montos ahora se ven como «$7.00». Antes, con locale `es`, salían como «$7,00».
+- Los pedidos ya creados no se migran. Su `montoContraEntrega` ya es lo que cobra el repartidor, y el detalle muestra valor = monto − envío.
+
+**Cómo se probó**
+
+| Prueba | Resultado |
+|---|---|
+| Backend: `yarn test` | 331 pruebas en 25 archivos pasan (8 nuevas en `cobros-pedido.spec.ts`). `tsc --noEmit` sin errores |
+| HTTP: `entorno-local/scripts/probar-valor-paquete.py` | `valorPaquete` 7 → `montoContraEntrega` 10.00, `totalACobrarEntrega` 10.00, `totalACobrarRecogida` 3.00. 7.10 → 10.10. Con paquete recargado, 7 → 7.00. Los dos campos a la vez, prepagado con valor o valor negativo (en POST y PATCH) → `400`. Sin token → `401`; repartidor → `403`. `montoContraEntrega` 19 sigue igual. PATCH 8 → 11.00; prepagado → contra entrega con 5 → 8.00. Ciclo completo: caja `COBRO_RECOGIDA` 3.00 y `COBRO_ENTREGA` 11.00, pendiente de depósito +11.00 |
+| Regresión de R3: `probar-cobros.py` | 96 pedidos de la copia: total del API = regla = caja |
+| App del cliente: `flutter analyze` y `flutter test` | Las mismas 9 incidencias que había. 186 pruebas pasan (15 nuevas: desglose, `Pedido.valorPaquete` y avisos del escaneo) |
+| Emulador, app del cliente (pedido de prueba) | Barra y diálogo: Paquete $7.00 + Envío $3.00 = Total $10.00. En la base: `montoContraEntrega` 10.00. El detalle muestra el desglose. Editar pago a 8 muestra $11.00 en vivo y lo guarda |
+| Emulador, app del repartidor | Recogida: «Cobrar $3.00». Entrega: «Total a cobrar $11.00 · Al destinatario, al entregar» |
+| Guardia de red | Ningún intento de salida. Los avisos quedaron en `[DRY-RUN]` |
+
+Capturas (fuera de git, solo datos de prueba): `entorno-local/generado/capturas/vp-02-valor-7-s.jpg`, `vp-03-confirmacion-s.jpg`, `vp-05-desglose-s.jpg`, `vp-06-editar-8-s.jpg`, `vp-08-rider-entrega-s.jpg`. Los pedidos de prueba se borraron.
+
+**Despliegue**
+
+1. Primero el backend y después la app: la app nueva manda `valorPaquete`, y un backend anterior lo rechaza con `400`.
+2. Publicar `app_clientes` 1.0.6+11 y luego subir la versión mínima de clientes a 1.0.6 en Admin → Configuración.
+
+**Límites**
+
+- En este worktree la app del repartidor no compila: su `google-services.json` local (ignorado por git) es el antiguo, sin cliente para `com.rapixapp.rider`. No es un fallo del código. Por eso la prueba visual usó la compilación de debug del 9 dic (`com.rapix.rider`, contra el backend local). El código de cobro de esa app no ha cambiado desde entonces.
+- Un vendedor con una versión anterior a R3 seguiría mandando solo el valor sin envío. Por eso hay que subir la versión mínima.
 
 ---
 
