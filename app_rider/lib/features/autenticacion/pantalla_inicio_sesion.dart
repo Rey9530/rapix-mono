@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/excepciones_api.dart';
+import '../../widgets/logo_rapix_rider.dart';
 import 'controlador_autenticacion.dart';
 
 class PantallaInicioSesion extends ConsumerStatefulWidget {
@@ -58,17 +59,7 @@ class _PantallaInicioSesionEstado extends ConsumerState<PantallaInicioSesion> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const SizedBox(height: 32),
-                    Icon(
-                      Icons.delivery_dining,
-                      size: 72,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Rapix Repartidor',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
+                    const Center(child: LogoRapixRider(alto: 112)),
                     const SizedBox(height: 32),
                     TextFormField(
                       controller: _ctrlEmail,

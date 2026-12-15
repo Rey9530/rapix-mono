@@ -109,7 +109,7 @@ cd admin && npx ng serve --port 4300 --host 127.0.0.1
 | Serial | App | Paquete | Sesión |
 |---|---|---|---|
 | `emulator-5554` | `app_clientes` | `com.rapixapp` | vendedor de prueba; tutorial de viñetas ya visto; permiso de notificaciones concedido a mano |
-| `emulator-5556` | `app_rider` | `com.rapix.rider` | repartidor de prueba |
+| `emulator-5556` | `app_rider` | `com.rapixapp.rider` | repartidor de prueba |
 
 ```bash
 ADB="$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe"

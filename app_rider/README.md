@@ -34,24 +34,38 @@ flutter run \
 
 Para device físico, reemplazar `10.0.2.2` por la IP local de tu máquina.
 
-## TODO — Firebase / FCM
+## Firebase / FCM
 
-Las dependencias de FCM ya están instaladas, pero el proyecto de Firebase **no está
-configurado todavía**. Mientras eso no esté:
+`Firebase.initializeApp()` (sin opciones) toma la configuración de los archivos
+nativos, que **no se versionan**:
 
-- `Firebase.initializeApp()` falla silenciosamente en `main.dart` y la app sigue
-  funcionando sin push.
-- `lib/firebase_options.dart` es un placeholder.
-- Faltan `android/app/google-services.json` y `ios/Runner/GoogleService-Info.plist`.
+- `android/app/google-services.json`: proyecto `rapix-a0117`. Debe incluir la app
+  Android `com.rapixapp.rider`; si no, el plugin `google-services` hace fallar el build.
+- `ios/Runner/GoogleService-Info.plist`: app iOS `com.rapixapp.rider`.
 
-Para habilitar push:
+Si falla, la app sigue funcionando sin push. `lib/firebase_options.dart` es un
+placeholder que no se usa.
 
-1. Crear proyecto en console.firebase.google.com.
-2. `dart pub global activate flutterfire_cli`
-3. Desde `app_rider/`: `flutterfire configure --project=<id-proyecto>`
-4. La CLI deja los archivos correctos en su lugar y regenera `firebase_options.dart`.
-5. En `lib/main.dart` cambiar `Firebase.initializeApp()` por
-   `Firebase.initializeApp(options: OpcionesFirebaseDefecto.currentPlatform)`.
+## Marca y publicación
+
+- **Nombre**: Rapix Rider. **Paquete / bundle id**: `com.rapixapp.rider`.
+- **Logo**: `logo_RAPIX_RIDER_vertical.svg` en la raíz del repo. Es el logo de
+  Rapix con una segunda pata en el chevrón izquierdo, que forma la doble R.
+  De él salen `assets/icono.png` (1024 px, fuente de los iconos) y
+  `assets/logo_rapix_rider.png` (login y splash, widget `LogoRapixRider`).
+- **Iconos de launcher** (Android e iOS): `dart run flutter_launcher_icons`. La
+  configuración está en `pubspec.yaml`. Ojo: la v0.14.4 cambia por error
+  `ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS` a `AppIcon` en
+  `ios/Runner.xcodeproj/project.pbxproj`; hay que devolverlo a `YES`.
+- **Icono de notificación**: `android/app/src/main/res/drawable/ic_notificacion.xml`,
+  la silueta blanca del símbolo RR. Acento `@color/rapix_verde`.
+- **Firma de release**: `android/key.properties` y
+  `android/app/rapix-rider-upload-keystore.jks` (alias `rapix-rider-upload`).
+  Ninguno de los dos se versiona: hay que respaldarlos fuera del repo. Sin
+  `key.properties` el build de release falla, así que nunca sale firmado con la
+  clave de depuración.
+- **AAB para Play Store**: `flutter build appbundle --release` (con los
+  `--dart-define` de producción) → `build/app/outputs/bundle/release/app-release.aab`.
 
 ## Backend requerido
 

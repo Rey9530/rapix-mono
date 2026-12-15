@@ -108,7 +108,7 @@ const googleServices = (paquete) =>
     2,
   );
 for (const [app, paquete] of [
-  ['app_rider', 'com.rapix.rider'],
+  ['app_rider', 'com.rapixapp.rider'],
   ['app_clientes', 'com.rapixapp'],
 ]) {
   writeFileSync(path.join(raizRepo, app, 'android', 'app', 'google-services.json'), googleServices(paquete), 'utf8');

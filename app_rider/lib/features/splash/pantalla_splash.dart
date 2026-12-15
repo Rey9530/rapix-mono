@@ -5,12 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/modelos/usuario.dart';
+import '../../widgets/logo_rapix_rider.dart';
 import '../autenticacion/controlador_autenticacion.dart';
 import '../entregas/borrador_entrega.dart';
 
 /// Pantalla inicial al abrir la app: mientras [ControladorAutenticacion.build]
 /// resuelve la sesion guardada (cache + refresh en segundo plano), se muestra
-/// el wordmark con un loader. Cuando el estado se asienta, navega a
+/// el logo con un loader. Cuando el estado se asienta, navega a
 /// `/inicio/recogidas` o `/login`. Si el AsyncNotifier cae en error (tipico
 /// de red caida en una primera ejecucion sin cache), muestra una vista de
 /// "Sin conexion" con boton para reintentar.
@@ -81,7 +82,7 @@ class _VistaCargando extends StatelessWidget {
     return const Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _Wordmark(tamano: 48),
+        LogoRapixRider(alto: 120),
         SizedBox(height: 32),
         SizedBox(
           width: 28,
@@ -105,7 +106,7 @@ class _VistaError extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        const _Wordmark(tamano: 40),
+        const LogoRapixRider(alto: 88),
         const SizedBox(height: 40),
         Container(
           width: 72,
@@ -145,43 +146,6 @@ class _VistaError extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _Wordmark extends StatelessWidget {
-  const _Wordmark({required this.tamano});
-
-  final double tamano;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(
-            text: 'Rapix',
-            style: TextStyle(
-              fontSize: tamano,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -1,
-              color: scheme.onSurface,
-              height: 1,
-            ),
-          ),
-          TextSpan(
-            text: ' Repartidor',
-            style: TextStyle(
-              fontSize: tamano * 0.5,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0,
-              color: scheme.primary,
-              height: 1,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

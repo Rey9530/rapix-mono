@@ -33,7 +33,7 @@ class PantallaInicio extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Rapix Repartidor'),
+        title: const Text('Rapix Rider'),
         actions: [
           IconButton(
             icon: const Icon(Icons.account_balance_wallet_outlined),

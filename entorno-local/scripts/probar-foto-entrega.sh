@@ -16,7 +16,7 @@
 set -u
 export MSYS_NO_PATHCONV=1   # Git Bash no debe reescribir las rutas del dispositivo
 ADB="${ADB:-$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe}"
-S="${1:-emulator-5556}"; N="${2:-10}"; MODO="${3:-matar}"; PKG=com.rapix.rider
+S="${1:-emulator-5556}"; N="${2:-10}"; MODO="${3:-matar}"; PKG=com.rapixapp.rider
 BORRADOR=app_flutter/borrador_entrega/borrador.json
 
 sh_dev() { "$ADB" -s "$S" shell "$@" | tr -d '\r'; }

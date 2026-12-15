@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' show Color;
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
@@ -8,8 +9,14 @@ import '../core/storage/almacenamiento_seguro.dart';
 import '../data/repositorios/tokens_dispositivo_repositorio.dart';
 
 const String _canalAndroidId = 'rapix-rider-canal';
-const String _canalAndroidNombre = 'Rapix Repartidor';
+const String _canalAndroidNombre = 'Rapix Rider';
 const String _canalAndroidDescripcion = 'Notificaciones para repartidores';
+
+/// Silueta blanca del símbolo RR (`res/drawable/ic_notificacion.xml`): Android
+/// pinta el icono pequeño solo con el alfa, así que el del launcher saldría
+/// como un cuadro blanco.
+const String _iconoNotificacion = 'ic_notificacion';
+const Color _verdeRapix = Color(0xFF39A935);
 
 /// Servicio de push notifications.
 ///
@@ -100,7 +107,7 @@ class ServicioPush {
   }
 
   Future<void> _configurarNotifLocal() async {
-    const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const androidInit = AndroidInitializationSettings(_iconoNotificacion);
     const iosInit = DarwinInitializationSettings();
     await _notifLocal.initialize(
       const InitializationSettings(android: androidInit, iOS: iosInit),
@@ -142,7 +149,8 @@ class ServicioPush {
           channelDescription: _canalAndroidDescripcion,
           importance: Importance.high,
           priority: Priority.high,
-          icon: '@mipmap/ic_launcher',
+          icon: _iconoNotificacion,
+          color: _verdeRapix,
         ),
         iOS: DarwinNotificationDetails(),
       ),

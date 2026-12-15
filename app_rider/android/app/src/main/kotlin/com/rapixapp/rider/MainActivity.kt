@@ -1,4 +1,4 @@
-package com.rapix.rider
+package com.rapixapp.rider
 
 import io.flutter.embedding.android.FlutterActivity
 

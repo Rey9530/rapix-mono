@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icono pequeño de notificación: silueta blanca del símbolo RR de Rapix Rider
+     (polígonos de logo_RAPIX_RIDER_vertical.svg). Android solo usa el canal alfa. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="276"
+    android:viewportHeight="276">
+    <group
+        android:translateX="-106.79"
+        android:translateY="52.91">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M359.56,85.1 L306.37,85.1 L204.96,0 L258.15,0 Z M308.85,127.65 L255.67,127.65 L306.37,85.1 L359.56,85.1 Z M284.62,85.1 L231.44,85.1 L130.02,0 L183.21,0 Z M233.92,127.65 L180.73,127.65 L231.44,85.1 L284.62,85.1 Z M306.37,170.19 L359.56,170.19 L308.85,127.65 L255.67,127.65 Z M231.44,170.19 L284.62,170.19 L233.92,127.65 L180.73,127.65 Z" />
+    </group>
+</vector>
