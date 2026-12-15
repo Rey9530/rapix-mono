@@ -6,7 +6,7 @@
 //   · el detalle de un pedido reprogramado: aviso «NO ENTREGAR HOY»;
 //   · W2: interruptores en Configuración y en el detalle del vendedor, franja
 //     de aviso en la bandeja, y el enlace `?hilo=` sin sesión (vuelve tras
-//     iniciar sesión y abre la conversación).
+//     iniciar sesión y abre la conversación) o con un id que no es un UUID.
 //
 // Antes hay que dejar datos de prueba (inventados):
 //   python -I entorno-local/scripts/probar-coordinacion-entrega.py --conservar
@@ -339,6 +339,18 @@ try {
     await anonima.goto(`${ADMIN}/iniciar-sesion?retorno=//otro.sitio/x`, { waitUntil: 'networkidle2', timeout: 60000 });
     await pausa(1500);
     comprobar('un retorno a otro sitio se ignora (va al tablero)', new URL(anonima.url()).pathname === '/tablero', anonima.url());
+
+    // Un id editado a mano (no es un UUID) se descarta sin consultar al servidor.
+    const consultasIdInvalido = [];
+    anonima.on('request', (peticion) => {
+      if (peticion.url().includes('/coordinacion-entrega/no-es-un-id')) consultasIdInvalido.push(peticion.url());
+    });
+    await anonima.goto(`${ADMIN}/coordinacion-entregas?hilo=no-es-un-id`, { waitUntil: 'networkidle2', timeout: 60000 });
+    await pausa(1500);
+    const avisos = await anonima.$$eval('.toast-container', (nodos) => nodos.map((n) => (n.textContent ?? '').trim()).join(' | '));
+    comprobar('un ?hilo= que no es un UUID: avisa, lo quita de la dirección y no consulta al servidor',
+      avisos.includes('No se encontró la conversación del aviso.') && !new URL(anonima.url()).searchParams.has('hilo') && consultasIdInvalido.length === 0,
+      `${anonima.url()} · avisos: ${avisos || 'ninguno'} · consultas: ${consultasIdInvalido.length}`);
   } finally {
     await contexto.close();
   }

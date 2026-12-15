@@ -9,8 +9,11 @@ import { Observable, Subject, of, throwError } from "rxjs";
 import { CoordinacionEntregaServicio } from "../../nucleo/datos/coordinacion-entrega.servicio";
 import { CoordinacionEntrega } from "./coordinacion-entrega";
 
-/** La página abierta desde el enlace del aviso: `/coordinacion-entregas?hilo=h-1`. */
-function crear(detalle: Observable<unknown>) {
+/** Id de una conversación, como lo pone el aviso de Telegram. */
+const HILO = "0b7f6a52-3c1e-4d8a-9f21-6e5d4c3b2a10";
+
+/** La página abierta desde el enlace del aviso: `/coordinacion-entregas?hilo=<id>`. */
+function crear(detalle: Observable<unknown>, hilo: string = HILO) {
   const servicio = {
     listar: () =>
       of({ datos: [], meta: { totalPaginas: 0 }, totalesPorEstado: {} }),
@@ -23,7 +26,9 @@ function crear(detalle: Observable<unknown>) {
   };
   const modal = { open: jasmine.createSpy("open").and.returnValue(ref) };
   const toast = { warning: jasmine.createSpy("warning") };
-  const router = { navigate: jasmine.createSpy("navigate").and.resolveTo(true) };
+  const router = {
+    navigate: jasmine.createSpy("navigate").and.resolveTo(true),
+  };
   TestBed.configureTestingModule({
     providers: [
       { provide: CoordinacionEntregaServicio, useValue: servicio },
@@ -33,7 +38,7 @@ function crear(detalle: Observable<unknown>) {
       {
         provide: ActivatedRoute,
         useValue: {
-          snapshot: { queryParamMap: convertToParamMap({ hilo: "h-1" }) },
+          snapshot: { queryParamMap: convertToParamMap({ hilo }) },
         },
       },
     ],
@@ -49,11 +54,13 @@ const error = (status: number) =>
 
 describe("CoordinacionEntrega: enlace del aviso (?hilo=)", () => {
   it("abre la conversación y quita el parámetro de la dirección", () => {
-    const { componente, servicio, modal, router, ref } = crear(of({ id: "h-1" }));
+    const { componente, servicio, modal, router, ref } = crear(
+      of({ id: HILO }),
+    );
     componente.ngOnInit();
-    expect(servicio.detalle).toHaveBeenCalledWith("h-1");
+    expect(servicio.detalle).toHaveBeenCalledWith(HILO);
     expect(modal.open).toHaveBeenCalled();
-    expect(ref.componentInstance["hiloId"]).toBe("h-1");
+    expect(ref.componentInstance["hiloId"]).toBe(HILO);
     expect(router.navigate).toHaveBeenCalledWith(
       [],
       jasmine.objectContaining({ queryParams: { hilo: null } }),
@@ -79,5 +86,22 @@ describe("CoordinacionEntrega: enlace del aviso (?hilo=)", () => {
     expect(modal.open).not.toHaveBeenCalled();
     expect(toast.warning).not.toHaveBeenCalled();
     expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it("con un id que no es un UUID no consulta al servidor: avisa y quita el parámetro", () => {
+    const { componente, servicio, modal, toast, router } = crear(
+      of({ id: "x" }),
+      "no-es-un-id",
+    );
+    componente.ngOnInit();
+    expect(servicio.detalle).not.toHaveBeenCalled();
+    expect(modal.open).not.toHaveBeenCalled();
+    expect(toast.warning).toHaveBeenCalledWith(
+      "No se encontró la conversación del aviso.",
+    );
+    expect(router.navigate).toHaveBeenCalledWith(
+      [],
+      jasmine.objectContaining({ queryParams: { hilo: null } }),
+    );
   });
 });
