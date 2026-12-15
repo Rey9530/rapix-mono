@@ -1017,10 +1017,11 @@ Nadie vigila la bandeja «Coordinación de entregas» todo el día, y el push a 
 
 | Prueba | Resultado |
 |---|---|
-| Backend: `yarn test` | 297 pruebas en 24 archivos, todas pasan (30 nuevas: interruptores, Telegram, efectos, controlador). `tsc --noEmit` y build limpios |
-| Admin: `npx ng test --watch=false --browsers=ChromeHeadless` | 16 de 16 (son las primeras pruebas unitarias del admin: estados de los interruptores, validación de la ruta de retorno, renovación única del token y apertura por `?hilo=`) |
+| Backend: `yarn test` | 297 pruebas en 24 archivos, todas pasan (30 nuevas: interruptores, Telegram, efectos, controlador). `tsc --noEmit` y build limpios. **14 dic:** 323 en 25 archivos, tras corregir los menores de la revisión |
+| Admin: `npx ng test --watch=false --browsers=ChromeHeadless` | 16 de 16 (son las primeras pruebas unitarias del admin: estados de los interruptores, validación de la ruta de retorno, renovación única del token y apertura por `?hilo=`). **14 dic:** 21 de 21 |
 | De extremo a extremo por HTTP: `probar-coordinacion-entrega.py` | **112 comprobaciones, todas pasan** (20 nuevas de W2): los cinco endpoints con 401/403/400/404; apagar WhatsApp y comprobar que un paquete recogido no abre conversación, que el recordatorio no sale ni al volver a encender; vendedor apagado; escalada con `[DRY-RUN] canal=TELEGRAM` en el log; aviso de prueba `SIMULADO` |
-| Pantallas del admin: `admin-coordinacion.mjs` | **34 comprobaciones, todas pasan** (14 nuevas): interruptores con confirmación al apagar, franja en la bandeja, interruptor del vendedor, enlace `?hilo=` sin sesión y con la sesión caducada → inicio de sesión → vuelve y abre la conversación, y un retorno a otro sitio se ignora |
+| Pantallas del admin: `admin-coordinacion.mjs` | **34 comprobaciones, todas pasan** (14 nuevas): interruptores con confirmación al apagar, franja en la bandeja, interruptor del vendedor, enlace `?hilo=` sin sesión y con la sesión caducada → inicio de sesión → vuelve y abre la conversación, y un retorno a otro sitio se ignora. **14 dic:** 35, con el `?hilo=` que no es un UUID |
+| Cambios simultáneos: `probar-concurrencia-interruptores.py` (14 dic) | Rondas de 4 `PATCH` simultáneos con valores opuestos; en cada una, el último registro de auditoría debe coincidir con el valor guardado. Antes de la corrección, 12 de 30 rondas no coincidían; después, 0 de 100 (WhatsApp general y vendedor) |
 
 **Qué no se probó**
 
@@ -1029,16 +1030,18 @@ Nadie vigila la bandeja «Coordinación de entregas» todo el día, y el push a 
 
 **Revisión final**
 
-Un revisor independiente revisó todo W2. Sin problemas críticos. El único importante (con la sesión guardada caducada, el enlace del aviso acababa en el tablero sin abrir la conversación) está corregido en `9c22e20`. Quedan, como menores para después:
+Un revisor independiente revisó todo W2. Sin problemas críticos. El único importante (con la sesión guardada caducada, el enlace del aviso acababa en el tablero sin abrir la conversación) está corregido en `9c22e20`. Los seis menores que dejó quedaron **corregidos el 14 dic** en la rama `fix/w2-menores`, cada uno con una prueba que fallaba antes:
 
-- `PATCH /coordinacion-entrega/ajustes` con `null` responde 500 en vez de 400.
-- Si dos administradores cambian el mismo interruptor a la vez, «Último cambio» puede no coincidir con el valor final.
-- Un Telegram lento retrasa hasta 5 s la respuesta del bot al destinatario.
-- `?hilo=` no se valida como identificador en el panel (sin efecto dañino).
-- La consulta de «Último cambio» no aprovecha el índice del registro de auditoría.
-- Faltan algunas pruebas unitarias que pedía el diseño (cubiertas por las pruebas de extremo a extremo).
+| Menor | Corrección | Commit |
+|---|---|---|
+| `PATCH /coordinacion-entrega/ajustes` con `null` respondía 500 | Responde 400: el campo puede faltar, no venir vacío | `24a8eed` |
+| Con dos administradores a la vez, «Último cambio» podía no coincidir con el valor | Cada cambio toma un candado de transacción, lee el valor anterior, guarda y audita en la misma transacción | `31c05cf` |
+| La consulta de «Último cambio» no usaba índice | Filtra por `tipoEntidad` y `entidadId` (comprobado con `EXPLAIN`) | `31c05cf` |
+| Un Telegram lento retrasaba hasta 5 s la respuesta del bot | La escalada ya no espera al aviso | `d4fb4bd` |
+| `?hilo=` no se validaba en el panel | Un id que no es un UUID se descarta sin consultar al servidor | `bb592ad` |
+| Faltaban pruebas unitarias | Las cuatro condiciones en sus 16 combinaciones y la confirmación al apagar como comportamiento | `742fbc1` |
 
-**Para que lo decidas:** el aviso lleva el código de seguimiento, y el seguimiento público devuelve nombre y dirección del destinatario con ese código. Lo pedía el diseño y el grupo es del equipo; si prefieres, se puede quitar el código del aviso (el enlace basta) o recortar lo que muestra el seguimiento público.
+**Decidido el 14 dic:** el aviso **conserva el código de seguimiento**. El código ya va impreso en la viñeta y se le envía al destinatario; solo afecta a los pocos paquetes escalados y le sirve al equipo para ubicar el paquete sin abrir el panel. Sigue en pie, aparte, que el seguimiento público devuelve nombre y dirección a quien tenga el código.
 
 **Para activarlo**
 
