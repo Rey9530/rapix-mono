@@ -154,13 +154,28 @@ export class CrearPedidoDto {
 
   @ApiProperty({
     required: false,
-    description: 'Requerido si metodoPago=CONTRA_ENTREGA',
+    description:
+      'Total que se cobra al destinatario. Con metodoPago=CONTRA_ENTREGA hace ' +
+      'falta este campo o valorPaquete (no los dos).',
   })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
   @IsPositive()
   montoContraEntrega?: number;
+
+  @ApiProperty({
+    required: false,
+    description:
+      'Valor del paquete (solo CONTRA_ENTREGA, excluye a montoContraEntrega). ' +
+      'El backend guarda montoContraEntrega = valorPaquete + el envío que el ' +
+      'vendedor paga al recoger (0 con paquete recargado). Ej.: 7 + 3 = 10.',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @IsPositive()
+  valorPaquete?: number;
 
   @ApiProperty({
     description: 'Fecha de entrega programada (ISO 8601). Obligatorio.',

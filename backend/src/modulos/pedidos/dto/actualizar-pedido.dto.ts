@@ -128,6 +128,19 @@ export class ActualizarPedidoDto {
   @IsPositive()
   montoContraEntrega?: number;
 
+  @ApiProperty({
+    required: false,
+    description:
+      'Valor del paquete (solo CONTRA_ENTREGA, excluye a montoContraEntrega). ' +
+      'Se guarda montoContraEntrega = valorPaquete + el envío que el vendedor ' +
+      'paga al recoger, según el modo de facturación del pedido.',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @IsPositive()
+  valorPaquete?: number;
+
   @ApiProperty({ enum: MetodoPago, required: false })
   @IsOptional()
   @IsEnum(MetodoPago)

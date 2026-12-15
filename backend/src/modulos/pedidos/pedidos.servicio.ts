@@ -33,6 +33,8 @@ import { GoogleMapsServicio } from './google-maps.servicio.js';
 import { noEntregarHoy } from '../coordinacion-entrega/fechas-entrega.js';
 import {
   conTotalesDeCobro,
+  errorDeValorPaquete,
+  montoContraEntregaDesdeValorPaquete,
   totalACobrarEntrega,
   totalACobrarRecogida,
 } from './cobros-pedido.js';
@@ -210,9 +212,15 @@ export class PedidosServicio {
       zonaDestinoId = zonaDestino.id;
     }
 
-    if (dto.metodoPago === 'CONTRA_ENTREGA' && dto.montoContraEntrega == null) {
+    const errorValor = errorDeValorPaquete(dto);
+    if (errorValor) throw new BadRequestException(errorValor);
+    if (
+      dto.metodoPago === 'CONTRA_ENTREGA' &&
+      dto.montoContraEntrega == null &&
+      dto.valorPaquete == null
+    ) {
       throw new BadRequestException(
-        'montoContraEntrega es requerido cuando metodoPago=CONTRA_ENTREGA',
+        'montoContraEntrega o valorPaquete es requerido cuando metodoPago=CONTRA_ENTREGA',
       );
     }
 
@@ -281,7 +289,13 @@ export class PedidosServicio {
           modoFacturacion: billing.modoFacturacion,
           costoEnvio: billing.costoEnvio,
           paqueteRecargadoId: billing.paqueteRecargadoId,
-          montoContraEntrega: dto.montoContraEntrega ?? null,
+          // Con el valor del paquete, el cliente paga paquete + envío y el
+          // vendedor recupera en el depósito el envío que pagó al recoger.
+          // Se suma con la facturación real, resuelta en esta transacción.
+          montoContraEntrega:
+            dto.valorPaquete != null
+              ? montoContraEntregaDesdeValorPaquete(dto.valorPaquete, billing)
+              : (dto.montoContraEntrega ?? null),
           programadoPara: interpretarFechaNegocio(dto.programadoPara),
         },
       });
@@ -466,6 +480,21 @@ export class PedidosServicio {
 
     // Validación cruzada metodoPago/montoContraEntrega — replica la regla de crear().
     const metodoEfectivo = dto.metodoPago ?? pedido.metodoPago;
+    const errorValor = errorDeValorPaquete({
+      metodoPago: metodoEfectivo,
+      valorPaquete: dto.valorPaquete,
+      montoContraEntrega: dto.montoContraEntrega,
+    });
+    if (errorValor) throw new BadRequestException(errorValor);
+    // El valor del paquete se traduce aquí al monto contra entrega (paquete +
+    // envío que el vendedor paga al recoger, según la facturación guardada en
+    // el pedido); desde aquí el método trabaja solo con montoContraEntrega.
+    if (dto.valorPaquete != null) {
+      dto.montoContraEntrega = Number(
+        montoContraEntregaDesdeValorPaquete(dto.valorPaquete, pedido),
+      );
+    }
+    delete dto.valorPaquete;
     if (metodoEfectivo === 'CONTRA_ENTREGA') {
       const montoEfectivo = dto.montoContraEntrega ?? pedido.montoContraEntrega;
       if (montoEfectivo == null) {
