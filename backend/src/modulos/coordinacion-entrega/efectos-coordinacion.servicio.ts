@@ -251,7 +251,9 @@ export class EfectosCoordinacionServicio {
         codigoSeguimiento: primero?.codigoSeguimiento ?? null,
       });
     }
-    await this.avisarPorTelegram(
+    // Sin esperar: un Telegram lento (hasta 5 s) no debe retrasar la respuesta
+    // del bot al destinatario. `avisarPorTelegram` nunca lanza.
+    void this.avisarPorTelegram(
       hiloId,
       primero?.codigoSeguimiento ?? 'sin código',
       motivo,

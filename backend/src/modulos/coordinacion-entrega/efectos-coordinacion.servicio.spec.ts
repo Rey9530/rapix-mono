@@ -7,7 +7,16 @@ import { EfectosCoordinacionServicio } from './efectos-coordinacion.servicio.js'
 import type { TelegramServicio } from './telegram/telegram.servicio.js';
 import { textoAvisoEscalada } from './telegram/texto-aviso-escalada.js';
 
-function crear(opciones: { telegramActivo: boolean; telegramFalla?: boolean }) {
+/** Deja correr el aviso por Telegram, que la escalada no espera. */
+const terminarAvisosPendientes = () =>
+  new Promise<void>((resolver) => setImmediate(resolver));
+
+function crear(opciones: {
+  telegramActivo: boolean;
+  telegramFalla?: boolean;
+  /** Telegram no responde nunca. */
+  telegramColgado?: boolean;
+}) {
   const prisma = {
     pedido: {
       findFirst: () =>
@@ -19,9 +28,11 @@ function crear(opciones: { telegramActivo: boolean; telegramFalla?: boolean }) {
   } as unknown as PrismaServicio;
   const enviarNotificacion = jest.fn(() => Promise.resolve({}));
   const enviarAlEquipo = jest.fn<(...args: unknown[]) => Promise<object>>(() =>
-    opciones.telegramFalla
-      ? Promise.reject(new Error('caído'))
-      : Promise.resolve({ enviado: true }),
+    opciones.telegramColgado
+      ? new Promise<object>(() => undefined)
+      : opciones.telegramFalla
+        ? Promise.reject(new Error('caído'))
+        : Promise.resolve({ enviado: true }),
   );
   const config = {
     get: (clave: string) =>
@@ -56,6 +67,7 @@ describe('EfectosCoordinacionServicio.avisarEscalada', () => {
       telegramActivo: true,
     });
     await servicio.avisarEscalada('h-1', ['p-1'], 'PIDE_PERSONA');
+    await terminarAvisosPendientes();
     expect(enviarAlEquipo).toHaveBeenCalledTimes(1);
     expect(enviarAlEquipo).toHaveBeenCalledWith(
       textoAvisoEscalada({
@@ -75,6 +87,7 @@ describe('EfectosCoordinacionServicio.avisarEscalada', () => {
       telegramActivo: false,
     });
     await servicio.avisarEscalada('h-1', ['p-1'], 'PIDE_PERSONA');
+    await terminarAvisosPendientes();
     expect(enviarAlEquipo).not.toHaveBeenCalled();
     expect(enviarNotificacion).toHaveBeenCalledTimes(2);
   });
@@ -82,7 +95,27 @@ describe('EfectosCoordinacionServicio.avisarEscalada', () => {
   it('no avisa cuando un agente toma la conversación', async () => {
     const { servicio, enviarAlEquipo } = crear({ telegramActivo: true });
     await servicio.avisarEscalada('h-1', ['p-1'], 'TOMADA_POR_AGENTE');
+    await terminarAvisosPendientes();
     expect(enviarAlEquipo).not.toHaveBeenCalled();
+  });
+
+  it('no espera a Telegram: la escalada termina aunque Telegram no responda', async () => {
+    const { servicio, enviarNotificacion, enviarAlEquipo } = crear({
+      telegramActivo: true,
+      telegramColgado: true,
+    });
+    const resultado = await Promise.race([
+      servicio
+        .avisarEscalada('h-1', ['p-1'], 'PIDE_PERSONA')
+        .then(() => 'terminada'),
+      new Promise((resolver) =>
+        setTimeout(() => resolver('esperando a Telegram'), 200),
+      ),
+    ]);
+    expect(resultado).toBe('terminada');
+    expect(enviarNotificacion).toHaveBeenCalledTimes(2);
+    await terminarAvisosPendientes();
+    expect(enviarAlEquipo).toHaveBeenCalledTimes(1);
   });
 
   it('un fallo de Telegram no rompe la escalada', async () => {
