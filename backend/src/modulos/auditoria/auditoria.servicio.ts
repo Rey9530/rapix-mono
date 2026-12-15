@@ -17,8 +17,15 @@ export interface RegistroAuditoriaInput {
 export class AuditoriaServicio {
   constructor(private readonly prisma: PrismaServicio) {}
 
-  registrar(input: RegistroAuditoriaInput): Promise<RegistroAuditoria> {
-    return this.prisma.registroAuditoria.create({
+  /**
+   * `cliente`: el de una transacción en curso, para que el registro se
+   * confirme o se deshaga junto con el cambio que audita.
+   */
+  registrar(
+    input: RegistroAuditoriaInput,
+    cliente: Prisma.TransactionClient = this.prisma,
+  ): Promise<RegistroAuditoria> {
+    return cliente.registroAuditoria.create({
       data: {
         usuarioId: input.usuarioId,
         accion: input.accion,

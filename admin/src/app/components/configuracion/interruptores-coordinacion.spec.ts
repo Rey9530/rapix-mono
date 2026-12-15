@@ -1,9 +1,5 @@
 import { AjustesCoordinacion } from "../../nucleo/modelos/coordinacion-entrega.modelo";
-import {
-  PREGUNTA_APAGAR_WHATSAPP,
-  estadoTelegram,
-  estadoWhatsapp,
-} from "./interruptores-coordinacion";
+import { estadoTelegram, estadoWhatsapp } from "./interruptores-coordinacion";
 
 function ajustes(cambios: Partial<AjustesCoordinacion>): AjustesCoordinacion {
   return {
@@ -44,11 +40,5 @@ describe("interruptores de coordinación", () => {
       pruebaDeshabilitada: false,
       aviso: null,
     });
-  });
-
-  it("la pregunta al apagar es la del diseño", () => {
-    expect(PREGUNTA_APAGAR_WHATSAPP).toBe(
-      "Los paquetes recogidos desde ahora no recibirán mensajes y no se enviarán recordatorios. ¿Apagar?",
-    );
   });
 });

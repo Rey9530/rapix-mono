@@ -17,6 +17,10 @@ import {
   MOTIVO_ESCALADA,
 } from "../../nucleo/modelos/coordinacion-entrega.modelo";
 
+/** Formato de los ids de conversación (el backend los valida igual). */
+const FORMATO_UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 @Component({
   selector: "app-coordinacion-entrega",
   imports: [CommonModule, RouterModule],
@@ -65,9 +69,14 @@ export class CoordinacionEntrega implements OnInit {
    * Enlace del aviso de Telegram (`?hilo=<id>`): abre esa conversación. El
    * parámetro se quita de la URL una vez resuelto, para que recargar no la
    * vuelva a abrir. Con un 401 (sesión caducada) no se toca: el interceptor
-   * lleva a iniciar sesión con esta dirección como retorno.
+   * lleva a iniciar sesión con esta dirección como retorno. Un id que no es
+   * un UUID (enlace editado a mano) se descarta sin consultar al servidor.
    */
   private abrirDesdeEnlace(hiloId: string): void {
+    if (!FORMATO_UUID.test(hiloId)) {
+      this.descartarEnlace();
+      return;
+    }
     this.servicio.detalle(hiloId).subscribe({
       next: () => {
         this.quitarParametroHilo();
@@ -75,10 +84,14 @@ export class CoordinacionEntrega implements OnInit {
       },
       error: (e: { status?: number } | null) => {
         if (e?.status === 401) return;
-        this.quitarParametroHilo();
-        this.toast.warning("No se encontró la conversación del aviso.");
+        this.descartarEnlace();
       },
     });
+  }
+
+  private descartarEnlace(): void {
+    this.quitarParametroHilo();
+    this.toast.warning("No se encontró la conversación del aviso.");
   }
 
   private quitarParametroHilo(): void {

@@ -32,9 +32,19 @@ class PrismaFalso {
   fila: FilaAjustes | null = null;
   perfiles: Perfil[] = [];
   registros: Registro[] = [];
+  /** Orden de las operaciones; las hechas con el cliente de la transacción llevan «tx:». */
+  operaciones: string[] = [];
+  private prefijo = '';
+
+  private anotar(operacion: string) {
+    this.operaciones.push(this.prefijo + operacion);
+  }
 
   ajustesCoordinacion = {
-    findUnique: () => Promise.resolve(this.fila ? { ...this.fila } : null),
+    findUnique: () => {
+      this.anotar('leer-ajustes');
+      return Promise.resolve(this.fila ? { ...this.fila } : null);
+    },
     upsert: ({
       create,
       update,
@@ -42,6 +52,7 @@ class PrismaFalso {
       create: Partial<FilaAjustes>;
       update: Partial<FilaAjustes>;
     }) => {
+      this.anotar('guardar-ajustes');
       this.fila = this.fila
         ? { ...this.fila, ...update }
         : {
@@ -55,10 +66,12 @@ class PrismaFalso {
   };
 
   perfilVendedor = {
-    findUnique: ({ where }: { where: { usuarioId: string } }) =>
-      Promise.resolve(
+    findUnique: ({ where }: { where: { usuarioId: string } }) => {
+      this.anotar('leer-perfil');
+      return Promise.resolve(
         this.perfiles.find((p) => p.usuarioId === where.usuarioId) ?? null,
-      ),
+      );
+    },
     update: ({
       where,
       data,
@@ -66,6 +79,7 @@ class PrismaFalso {
       where: { usuarioId: string };
       data: Partial<Perfil>;
     }) => {
+      this.anotar('guardar-perfil');
       const perfil = this.perfiles.find((p) => p.usuarioId === where.usuarioId);
       if (!perfil) throw new Error('perfil inexistente');
       Object.assign(perfil, data);
@@ -73,9 +87,16 @@ class PrismaFalso {
     },
   };
 
+  consultasAuditoria: Record<string, unknown>[] = [];
+
   registroAuditoria = {
-    findFirst: ({ where }: { where: { accion: string; entidadId?: string } }) =>
-      Promise.resolve(
+    findFirst: ({
+      where,
+    }: {
+      where: { accion: string; entidadId?: string };
+    }) => {
+      this.consultasAuditoria.push(where);
+      return Promise.resolve(
         this.registros
           .filter(
             (r) =>
@@ -85,14 +106,47 @@ class PrismaFalso {
           )
           .sort((a, b) => b.creadoEn.getTime() - a.creadoEn.getTime())[0] ??
           null,
-      ),
+      );
+    },
   };
+
+  /** Lo que recibe el callback de `$transaction`: las mismas tablas, anotadas con «tx:». */
+  readonly tx = {
+    $queryRaw: (_partes: TemplateStringsArray, ...valores: unknown[]) => {
+      this.operaciones.push(`tx:candado:${String(valores[0])}`);
+      return Promise.resolve([]);
+    },
+    ajustesCoordinacion: this.conTx(this.ajustesCoordinacion),
+    perfilVendedor: this.conTx(this.perfilVendedor),
+    registroAuditoria: this.conTx(this.registroAuditoria),
+  };
+
+  $transaction = <T>(fn: (tx: PrismaFalso['tx']) => Promise<T>) => fn(this.tx);
+
+  private conTx<M extends object>(modelo: M): M {
+    return Object.fromEntries(
+      Object.entries(modelo).map(([nombre, metodo]) => [
+        nombre,
+        (...args: unknown[]) => {
+          this.prefijo = 'tx:';
+          try {
+            return (metodo as (...a: unknown[]) => unknown)(...args);
+          } finally {
+            this.prefijo = '';
+          }
+        },
+      ]),
+    ) as M;
+  }
 }
 
 class AuditoriaFalsa {
   llamadas: RegistroAuditoriaInput[] = [];
-  registrar(input: RegistroAuditoriaInput) {
+  /** Cliente con que se escribió cada registro (`undefined`: el de fuera de la transacción). */
+  clientes: unknown[] = [];
+  registrar(input: RegistroAuditoriaInput, cliente?: unknown) {
     this.llamadas.push(input);
+    this.clientes.push(cliente);
     return Promise.resolve({} as never);
   }
 }
@@ -181,6 +235,48 @@ describe('AjustesCoordinacionServicio', () => {
     expect(vista.ultimoCambio.telegramActivo).toBeNull();
     expect(vista.canalServidor).toBe('cloud-api');
     expect(vista.telegramConfigurado).toBe(false);
+  });
+
+  it('«Último cambio» filtra por las columnas del índice (tipoEntidad, entidadId)', async () => {
+    await servicio.vista();
+    await servicio.vendedor('vendedor-1');
+    expect(prisma.consultasAuditoria).toEqual([
+      {
+        accion: 'COORDINACION_WHATSAPP_GENERAL',
+        tipoEntidad: 'AjustesCoordinacion',
+        entidadId: 'global',
+      },
+      {
+        accion: 'COORDINACION_TELEGRAM_GENERAL',
+        tipoEntidad: 'AjustesCoordinacion',
+        entidadId: 'global',
+      },
+      {
+        accion: 'COORDINACION_WHATSAPP_VENDEDOR',
+        tipoEntidad: 'PerfilVendedor',
+        entidadId: 'perfil-1',
+      },
+    ]);
+  });
+
+  it('cambios simultáneos: con el candado tomado lee el valor anterior, guarda y audita en la misma transacción', async () => {
+    await servicio.actualizarGenerales({ whatsappActivo: false }, 'admin-1');
+    expect(prisma.operaciones.filter((op) => op.startsWith('tx:'))).toEqual([
+      'tx:candado:coordinacion-ajustes',
+      'tx:leer-ajustes',
+      'tx:guardar-ajustes',
+    ]);
+    expect(auditoria.clientes).toEqual([prisma.tx]);
+  });
+
+  it('cambios simultáneos del mismo vendedor: candado por vendedor, lectura, cambio y auditoría en la misma transacción', async () => {
+    await servicio.actualizarVendedor('vendedor-1', false, 'admin-1');
+    expect(prisma.operaciones.filter((op) => op.startsWith('tx:'))).toEqual([
+      'tx:candado:coordinacion-vendedor:vendedor-1',
+      'tx:leer-perfil',
+      'tx:guardar-perfil',
+    ]);
+    expect(auditoria.clientes).toEqual([prisma.tx]);
   });
 
   it('vendedor inexistente → 404', async () => {
