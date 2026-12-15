@@ -17,6 +17,7 @@ import '../../nucleo/almacenamiento/almacenamiento_seguro.dart';
 import '../../nucleo/tema/tokens_rapix.dart';
 import '../../nucleo/util/fechas.dart';
 import '../autenticacion/autenticacion_controlador.dart';
+import 'desglose_cobro.dart';
 import 'escaneo_vineta/escaneo_vineta.dart';
 import 'escaneo_vineta/tarjeta_escanear_vineta.dart';
 import 'escaneo_vineta/tutorial_escaneo_vineta.dart';
@@ -66,7 +67,7 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
   final _direccionDestino = TextEditingController();
   final _urlMapsDestino = TextEditingController();
   final _descripcion = TextEditingController();
-  final _montoContraEntrega = TextEditingController();
+  final _valorPaquete = TextEditingController();
   final _notasDestino = TextEditingController();
 
   String _metodoPago = 'CONTRA_ENTREGA';
@@ -95,7 +96,7 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
     CampoEscaneado.telefono: _telefonoCliente,
     CampoEscaneado.direccion: _direccionDestino,
     CampoEscaneado.urlMapas: _urlMapsDestino,
-    CampoEscaneado.monto: _montoContraEntrega,
+    CampoEscaneado.monto: _valorPaquete,
     CampoEscaneado.notas: _notasDestino,
   };
 
@@ -125,7 +126,7 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
     _direccionDestino.dispose();
     _urlMapsDestino.dispose();
     _descripcion.dispose();
-    _montoContraEntrega.dispose();
+    _valorPaquete.dispose();
     _notasDestino.dispose();
     super.dispose();
   }
@@ -367,7 +368,7 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
     _direccionDestino.clear();
     _urlMapsDestino.clear();
     _descripcion.clear();
-    _montoContraEntrega.clear();
+    _valorPaquete.clear();
     _notasDestino.clear();
     setState(() {
       _metodoPago = 'CONTRA_ENTREGA';
@@ -430,15 +431,23 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
         ? ctx.locales.firstWhere((l) => l.id == localId).nombre
         : null;
 
+    // Envío vigente para la confirmación (pudo cambiar con la pantalla
+    // abierta, p. ej. si se agotó el paquete recargado). Si falla, el
+    // resumen lo dice y el backend suma el envío real al crear.
+    ref.invalidate(previewCostoEnvioProvider);
+    try {
+      await ref.read(previewCostoEnvioProvider.future);
+    } catch (_) {}
+    if (!mounted) return;
     final previewAsync = ref.read(previewCostoEnvioProvider);
-    final montoEntrega = _metodoPago == 'CONTRA_ENTREGA'
-        ? double.tryParse(_montoContraEntrega.text)
+    final valorPaquete = _metodoPago == 'CONTRA_ENTREGA'
+        ? double.tryParse(_valorPaquete.text)
         : null;
 
     final confirmado = await _mostrarConfirmacion(
       direccion: _direccionDestino.text.trim(),
       metodoPago: _metodoPago,
-      monto: montoEntrega ?? 0,
+      valorPaquete: valorPaquete ?? 0,
       previewAsync: previewAsync,
       nombreLocal: nombreLocal,
     );
@@ -464,7 +473,8 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
           descripcionPaquete: _descripcion.text.trim().isEmpty
               ? null
               : _descripcion.text.trim(),
-          montoContraEntrega: montoEntrega,
+          // El backend guarda el total: paquete + envío al recoger.
+          valorPaquete: valorPaquete,
           notasDestino: _notasDestino.text.trim().isEmpty
               ? null
               : _notasDestino.text.trim(),
@@ -530,7 +540,7 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
   Future<bool> _mostrarConfirmacion({
     required String direccion,
     required String metodoPago,
-    required double monto,
+    required double valorPaquete,
     required AsyncValue<PreviewCostoEnvio> previewAsync,
     String? nombreLocal,
   }) async {
@@ -587,7 +597,7 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
               const SizedBox(height: 8),
               Container(height: 1, color: tokens(ctx).contorno),
               const SizedBox(height: 12),
-              _ResumenCostoEnvio(monto: monto, preview: previewAsync),
+              ResumenCobro(valorPaquete: valorPaquete, preview: previewAsync),
             ],
           ],
         ),
@@ -661,7 +671,7 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
         cargando: _enviando,
         alPresionar: _enviando || _escaneando ? null : _enviar,
         metodoPago: _metodoPago,
-        controladorMonto: _montoContraEntrega,
+        controladorMonto: _valorPaquete,
       ),
     );
   }
@@ -836,18 +846,26 @@ class _CrearPedidoPantallaEstado extends ConsumerState<CrearPedidoPantalla> {
                           ),
                           if (_metodoPago == 'CONTRA_ENTREGA') ...[
                             const SizedBox(height: 14),
-                            _EtiquetaSeccion('MONTO A COBRAR'),
+                            _EtiquetaSeccion('VALOR DEL PAQUETE'),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Lo que vale tu producto. El envío se suma solo.',
+                              style: GoogleFonts.inter(
+                                fontSize: 11,
+                                color: tokens(context).tintaSilenciada,
+                              ),
+                            ),
                             const SizedBox(height: 6),
                             _CampoMonto(
-                              controlador: _montoContraEntrega,
+                              controlador: _valorPaquete,
                               aviso: _avisosEscaneo[CampoEscaneado.monto],
                               validador: (v) {
                                 if (_metodoPago != 'CONTRA_ENTREGA') {
                                   return null;
                                 }
-                                final monto = double.tryParse(v ?? '');
-                                if (monto == null || monto <= 0) {
-                                  return 'Monto inválido';
+                                final valor = double.tryParse(v ?? '');
+                                if (valor == null || valor <= 0) {
+                                  return 'Escribe el valor del paquete';
                                 }
                                 return null;
                               },
@@ -1490,8 +1508,11 @@ class _BarraInferiorCrear extends ConsumerWidget {
                 ValueListenableBuilder<TextEditingValue>(
                   valueListenable: controladorMonto,
                   builder: (context, valor, _) {
-                    final monto = double.tryParse(valor.text) ?? 0;
-                    return _ResumenCostoEnvio(monto: monto, preview: preview);
+                    final valorPaquete = double.tryParse(valor.text) ?? 0;
+                    return ResumenCobro(
+                      valorPaquete: valorPaquete,
+                      preview: preview,
+                    );
                   },
                 ),
                 const SizedBox(height: 12),
@@ -1526,141 +1547,6 @@ class _BarraInferiorCrear extends ConsumerWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _ResumenCostoEnvio extends StatelessWidget {
-  const _ResumenCostoEnvio({required this.monto, required this.preview});
-
-  final double monto;
-  final AsyncValue<PreviewCostoEnvio> preview;
-
-  @override
-  Widget build(BuildContext context) {
-    final formato = NumberFormat.currency(
-      locale: 'es',
-      symbol: r'$',
-      decimalDigits: 2,
-    );
-    final datosPreview = preview.value;
-    final envioAplica = datosPreview?.debeMostrarse ?? false;
-    final cargandoEnvio = preview.isLoading;
-    final errorEnvio = preview.hasError;
-    final costoEnvio = envioAplica ? datosPreview!.costoEnvio : 0.0;
-
-    // El repartidor cobra al destinatario solo el monto contra entrega (es
-    // lo que registra el backend y lo que se deposita al vendedor). El envío
-    // lo paga el vendedor al recoger: por eso no se suman en un «total».
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _FilaResumenCosto(
-          etiqueta: 'Cobramos a tu cliente',
-          valor: formato.format(monto),
-          esTotal: true,
-        ),
-        if (envioAplica || cargandoEnvio || errorEnvio) ...[
-          const SizedBox(height: 8),
-          Container(height: 1, color: tokens(context).contorno),
-          const SizedBox(height: 8),
-          _FilaResumenCosto(
-            etiqueta: 'Envío (lo pagas tú)',
-            valor: cargandoEnvio
-                ? 'Calculando…'
-                : errorEnvio
-                ? 'No disponible'
-                : formato.format(costoEnvio),
-            silenciado: cargandoEnvio || errorEnvio,
-          ),
-        ],
-        if (envioAplica) ...[
-          const SizedBox(height: 10),
-          const _NotaEnvioAlRecoger(),
-        ],
-      ],
-    );
-  }
-}
-
-class _FilaResumenCosto extends StatelessWidget {
-  const _FilaResumenCosto({
-    required this.etiqueta,
-    required this.valor,
-    this.esTotal = false,
-    this.silenciado = false,
-  });
-
-  final String etiqueta;
-  final String valor;
-  final bool esTotal;
-  final bool silenciado;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorTinta = silenciado
-        ? tokens(context).tintaSilenciada
-        : tokens(context).tinta;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          etiqueta,
-          style: GoogleFonts.inter(
-            fontSize: esTotal ? 13 : 12,
-            fontWeight: esTotal ? FontWeight.w600 : FontWeight.w500,
-            color: esTotal
-                ? tokens(context).tinta
-                : tokens(context).tintaSilenciada,
-          ),
-        ),
-        Text(
-          valor,
-          style: GoogleFonts.inter(
-            fontSize: esTotal ? 20 : 14,
-            fontWeight: esTotal ? FontWeight.w700 : FontWeight.w600,
-            color: colorTinta,
-            letterSpacing: esTotal ? -0.3 : 0,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _NotaEnvioAlRecoger extends StatelessWidget {
-  const _NotaEnvioAlRecoger();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: TokensRapix.ambar.withValues(alpha: 0.12),
-        border: Border.all(color: TokensRapix.ambar.withValues(alpha: 0.5)),
-        borderRadius: BorderRadius.circular(TokensRapix.radioMd),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(Icons.info_outline, size: 16, color: TokensRapix.ambar),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'El envío se lo pagas al repartidor cuando recoge el paquete. '
-              'No se le cobra a tu cliente: si quieres que lo pague él, '
-              'súmalo al monto a cobrar.',
-              style: GoogleFonts.inter(
-                fontSize: 11,
-                fontWeight: FontWeight.w500,
-                color: tokens(context).tinta,
-                height: 1.35,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

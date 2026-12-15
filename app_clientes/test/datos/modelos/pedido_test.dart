@@ -170,4 +170,71 @@ void main() {
       expect(r.longitud, isNull);
     });
   });
+  group('Pedido.valorPaquete', () {
+    Pedido pedido(Map<String, dynamic> campos) => Pedido.desdeJson({
+          'id': 'p1',
+          'estado': 'PENDIENTE_ASIGNACION',
+          ...campos,
+        });
+
+    test('por envío: el total menos el envío que paga el vendedor (10 - 3)', () {
+      final p = pedido({
+        'metodoPago': 'CONTRA_ENTREGA',
+        'modoFacturacion': 'POR_ENVIO',
+        'costoEnvio': '3',
+        'montoContraEntrega': '10',
+      });
+      expect(p.envioAlRecoger, 3);
+      expect(p.valorPaquete, 7);
+    });
+
+    test('resta en centavos, sin errores de coma flotante', () {
+      final p = pedido({
+        'metodoPago': 'CONTRA_ENTREGA',
+        'modoFacturacion': 'POR_ENVIO',
+        'costoEnvio': '3',
+        'montoContraEntrega': '10.10',
+      });
+      expect(p.valorPaquete, 7.1);
+    });
+
+    test('con paquete recargado no hay envío que restar', () {
+      final p = pedido({
+        'metodoPago': 'CONTRA_ENTREGA',
+        'modoFacturacion': 'PAQUETE',
+        'costoEnvio': '0',
+        'montoContraEntrega': '7',
+      });
+      expect(p.envioAlRecoger, 0);
+      expect(p.valorPaquete, 7);
+    });
+
+    test('sin modo de facturación (backend anterior) es el monto completo', () {
+      final p = pedido({
+        'metodoPago': 'CONTRA_ENTREGA',
+        'costoEnvio': '3',
+        'montoContraEntrega': '10',
+      });
+      expect(p.valorPaquete, 10);
+    });
+
+    test('prepagado o sin monto: no hay valor del paquete', () {
+      expect(
+        pedido({
+          'metodoPago': 'PREPAGADO',
+          'modoFacturacion': 'POR_ENVIO',
+          'costoEnvio': '3',
+        }).valorPaquete,
+        isNull,
+      );
+      expect(
+        pedido({
+          'metodoPago': 'CONTRA_ENTREGA',
+          'modoFacturacion': 'POR_ENVIO',
+          'costoEnvio': '3',
+        }).valorPaquete,
+        isNull,
+      );
+    });
+  });
 }

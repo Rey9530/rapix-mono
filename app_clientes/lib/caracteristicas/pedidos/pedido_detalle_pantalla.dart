@@ -12,6 +12,7 @@ import '../../datos/repositorios/pedidos_repositorio.dart';
 import '../../nucleo/tema/tokens_rapix.dart';
 import '../../nucleo/util/fechas.dart';
 import '../../widgets/linea_tiempo_estado.dart';
+import 'desglose_cobro.dart';
 import 'mapa_seguimiento_vivo.dart';
 import 'pedidos_listado_controlador.dart';
 
@@ -698,11 +699,16 @@ class _SeccionDesglose extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final formato = NumberFormat.currency(symbol: r'$', decimalDigits: 2);
     final costo = pedido.costoEnvio ?? pedido.tarifaTotal;
     final esContraEntrega = pedido.metodoPago == 'CONTRA_ENTREGA';
-    final monto = pedido.montoContraEntrega;
+    final total = pedido.montoContraEntrega;
+    final valorPaquete = pedido.valorPaquete;
     final envioLoPagaElVendedor = pedido.modoFacturacion == 'POR_ENVIO';
+    // Al cliente se le cobra paquete + envío. El vendedor paga el envío al
+    // recoger y le vuelve en el depósito. Un valor negativo solo sale de
+    // pedidos antiguos con monto menor que el envío: ahí no se desglosa.
+    final mostrarPaquete =
+        esContraEntrega && valorPaquete != null && valorPaquete >= 0;
 
     return Container(
       decoration: BoxDecoration(
@@ -714,14 +720,11 @@ class _SeccionDesglose extends StatelessWidget {
       child: Column(
         children: [
           _CabeceraSeccion(etiqueta: 'DESGLOSE'),
-          // Al destinatario solo se le cobra el monto contra entrega; el
-          // envío lo paga el vendedor al recoger. No se suman en un total.
-          if (esContraEntrega && monto != null)
+          if (mostrarPaquete)
             _FilaDato(
-              icono: Icons.payments_outlined,
-              etiqueta: 'SE COBRA A TU CLIENTE',
-              valor: formato.format(monto),
-              destacado: true,
+              icono: Icons.inventory_2_outlined,
+              etiqueta: 'PAQUETE',
+              valor: formatoDinero(valorPaquete),
             ),
           if (costo != null)
             _FilaDato(
@@ -729,7 +732,19 @@ class _SeccionDesglose extends StatelessWidget {
               etiqueta: envioLoPagaElVendedor
                   ? 'ENVÍO (LO PAGAS TÚ AL RECOGER)'
                   : 'COSTO DE ENVÍO',
-              valor: formato.format(costo),
+              valor: mostrarPaquete && envioLoPagaElVendedor
+                  ? '+ ${formatoDinero(costo)}'
+                  : formatoDinero(costo),
+              valorSecundario: mostrarPaquete && envioLoPagaElVendedor
+                  ? 'Se lo cobramos a tu cliente y te vuelve en tu depósito'
+                  : null,
+            ),
+          if (esContraEntrega && total != null)
+            _FilaDato(
+              icono: Icons.payments_outlined,
+              etiqueta: 'TOTAL A COBRAR A TU CLIENTE',
+              valor: formatoDinero(total),
+              destacado: true,
             ),
           if (pedido.modoFacturacion != null)
             _FilaDato(
@@ -1040,8 +1055,14 @@ class _EditorPago extends ConsumerStatefulWidget {
 
 class _EditorPagoEstado extends ConsumerState<_EditorPago> {
   late String _metodoPago = widget.pedido.metodoPago;
+  // El vendedor edita el valor del paquete; el backend vuelve a sumarle el
+  // envío que paga al recoger. Sin valor válido (pedido antiguo con monto
+  // menor que el envío) el campo empieza vacío.
   late final TextEditingController _monto = TextEditingController(
-    text: widget.pedido.montoContraEntrega?.toStringAsFixed(2) ?? '',
+    text: switch (widget.pedido.valorPaquete) {
+      final valor? when valor > 0 => valor.toStringAsFixed(2),
+      _ => '',
+    },
   );
   bool _guardando = false;
   String? _errorMonto;
@@ -1058,7 +1079,7 @@ class _EditorPagoEstado extends ConsumerState<_EditorPago> {
     if (_metodoPago == 'CONTRA_ENTREGA') {
       monto = double.tryParse(_monto.text.trim());
       if (monto == null || monto <= 0) {
-        setState(() => _errorMonto = 'Ingresa un monto válido');
+        setState(() => _errorMonto = 'Escribe el valor del paquete');
         return;
       }
     }
@@ -1068,7 +1089,7 @@ class _EditorPagoEstado extends ConsumerState<_EditorPago> {
             widget.pedido.id,
             ActualizarPedidoEntrada(
               metodoPago: _metodoPago,
-              montoContraEntrega: monto,
+              valorPaquete: monto,
             ),
           );
       if (!mounted) return;
@@ -1143,7 +1164,7 @@ class _EditorPagoEstado extends ConsumerState<_EditorPago> {
             if (_metodoPago == 'CONTRA_ENTREGA') ...[
               const SizedBox(height: 16),
               Text(
-                'MONTO A COBRAR',
+                'VALOR DEL PAQUETE',
                 style: GoogleFonts.inter(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
@@ -1167,6 +1188,28 @@ class _EditorPagoEstado extends ConsumerState<_EditorPago> {
                   ),
                   isDense: true,
                 ),
+              ),
+              const SizedBox(height: 8),
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _monto,
+                builder: (context, valor, _) {
+                  final envio = widget.pedido.envioAlRecoger;
+                  final total = totalACobrar(
+                    valorPaquete: double.tryParse(valor.text.trim()) ?? 0,
+                    envio: envio,
+                  );
+                  return Text(
+                    envio > 0
+                        ? '+ envío ${formatoDinero(envio)} = Total a cobrar a '
+                              'tu cliente ${formatoDinero(total)}'
+                        : 'Total a cobrar a tu cliente ${formatoDinero(total)}',
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: tokens(context).tinta,
+                    ),
+                  );
+                },
               ),
             ],
             const SizedBox(height: 20),

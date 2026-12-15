@@ -19,6 +19,7 @@ extension CamposDeLectura on LecturaVineta {
 /// Texto que acompaña a un campo resaltado tras el escaneo, o `null` si el
 /// dato se leyó con claridad y no hay nada que avisar.
 String? avisoDeCampo(CampoEscaneado cual, CampoVineta campo) {
+  if (cual == CampoEscaneado.monto) return _avisoDeMonto(campo);
   switch (campo.estado) {
     case EstadoCampoVineta.ok:
       return null;
@@ -38,12 +39,29 @@ String? avisoDeCampo(CampoEscaneado cual, CampoVineta campo) {
           leido != null
               ? 'El enlace que leímos no es de Google Maps. Pégalo a mano.'
               : 'La viñeta no trae enlace de Maps (opcional).',
-        CampoEscaneado.monto =>
-          leido != null
-              ? 'No pudimos leer bien el monto. Escríbelo.'
-              : 'No encontramos un monto a cobrar. Escríbelo o elige «Prepagado».',
+        CampoEscaneado.monto => _avisoDeMonto(campo),
         CampoEscaneado.notas => 'La viñeta no trae notas (opcional).',
       };
+  }
+}
+
+/// La viñeta dice lo que se cobra a quien recibe, pero el campo del formulario
+/// es el valor del paquete y el envío se suma aparte: el monto leído siempre
+/// se marca, para que el vendedor confirme que no incluye el envío.
+String _avisoDeMonto(CampoVineta campo) {
+  const aclaracion =
+      'Aquí va solo el valor del paquete: el envío se suma aparte.';
+  switch (campo.estado) {
+    case EstadoCampoVineta.ok:
+      return 'La viñeta dice cobrar \$${campo.valor}. $aclaracion';
+    case EstadoCampoVineta.revisar:
+      return 'Revisa este dato. La viñeta dice cobrar \$${campo.valor}. '
+          '$aclaracion';
+    case EstadoCampoVineta.vacio:
+      return campo.leido != null
+          ? 'No pudimos leer bien el monto. Escribe el valor del paquete.'
+          : 'No encontramos un monto en la viñeta. Escribe el valor del '
+                'paquete o elige «Prepagado».';
   }
 }
 

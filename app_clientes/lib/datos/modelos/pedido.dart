@@ -85,6 +85,20 @@ class Pedido {
   final List<EventoPedido> eventos;
   final List<ComprobantePedido> comprobantes;
 
+  /// Envío que el vendedor paga al repartidor al recoger: el costo de envío
+  /// si el pedido se factura por envío; 0 con paquete recargado.
+  double get envioAlRecoger =>
+      modoFacturacion == 'POR_ENVIO' ? (costoEnvio ?? 0) : 0;
+
+  /// Valor del paquete: lo que paga el cliente (`montoContraEntrega`) menos
+  /// el envío que se le suma y que al vendedor le vuelve en el depósito. Es
+  /// lo que el vendedor recibe en limpio. `null` si no es contra entrega.
+  double? get valorPaquete {
+    final monto = montoContraEntrega;
+    if (metodoPago != 'CONTRA_ENTREGA' || monto == null) return null;
+    return ((monto * 100).round() - (envioAlRecoger * 100).round()) / 100;
+  }
+
   factory Pedido.desdeJson(Map<String, dynamic> json) {
     final costoEnvioBruto = parseDoubleSeguro(json['costoEnvio']);
     return Pedido(

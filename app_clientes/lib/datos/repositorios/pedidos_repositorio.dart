@@ -23,7 +23,7 @@ class CrearPedidoEntrada {
     this.latitudDestino,
     this.longitudDestino,
     this.descripcionPaquete,
-    this.montoContraEntrega,
+    this.valorPaquete,
     this.notasOrigen,
     this.notasDestino,
     this.foto,
@@ -47,7 +47,10 @@ class CrearPedidoEntrada {
   final DateTime programadoPara;
   final String metodoPago;
   final String? descripcionPaquete;
-  final double? montoContraEntrega;
+
+  /// Valor del paquete (solo contra entrega). El backend guarda como monto a
+  /// cobrar el paquete + el envío que el vendedor paga al recoger.
+  final double? valorPaquete;
   final String? notasOrigen;
   final String? notasDestino;
   final XFile? foto;
@@ -69,8 +72,7 @@ class CrearPedidoEntrada {
         if (longitudDestino != null)
           'longitudDestino': longitudDestino.toString(),
         if (descripcionPaquete != null) 'descripcionPaquete': descripcionPaquete,
-        if (montoContraEntrega != null)
-          'montoContraEntrega': montoContraEntrega.toString(),
+        if (valorPaquete != null) 'valorPaquete': valorPaquete.toString(),
         if (notasOrigen != null) 'notasOrigen': notasOrigen,
         if (notasDestino != null) 'notasDestino': notasDestino,
       };
@@ -138,20 +140,22 @@ class ContextoVendedor {
 class ActualizarPedidoEntrada {
   ActualizarPedidoEntrada({
     this.metodoPago,
-    this.montoContraEntrega,
+    this.valorPaquete,
     this.nombreCliente,
     this.telefonoCliente,
   });
 
   final String? metodoPago;
-  final double? montoContraEntrega;
+
+  /// Valor del paquete; el backend recalcula el monto a cobrar con el envío
+  /// guardado en el pedido.
+  final double? valorPaquete;
   final String? nombreCliente;
   final String? telefonoCliente;
 
   Map<String, dynamic> aJson() => {
         if (metodoPago != null) 'metodoPago': metodoPago,
-        if (montoContraEntrega != null)
-          'montoContraEntrega': montoContraEntrega,
+        if (valorPaquete != null) 'valorPaquete': valorPaquete,
         if (nombreCliente != null) 'nombreCliente': nombreCliente,
         if (telefonoCliente != null) 'telefonoCliente': telefonoCliente,
       };

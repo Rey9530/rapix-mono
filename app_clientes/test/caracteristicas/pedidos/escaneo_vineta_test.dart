@@ -92,7 +92,28 @@ void main() {
 
     test('un dato dudoso pide revisarlo', () {
       expect(aviso(CampoEscaneado.direccion), 'Revisa este dato');
-      expect(aviso(CampoEscaneado.monto), 'Revisa este dato');
+      expect(aviso(CampoEscaneado.monto), startsWith('Revisa este dato'));
+    });
+
+    test('el monto leído siempre avisa que el campo es el valor del paquete', () {
+      // La viñeta trae lo que se cobra al cliente; el campo es el valor del
+      // paquete y el envío se suma aparte: el vendedor debe confirmarlo.
+      const claro = CampoVineta(valor: '10.00', estado: EstadoCampoVineta.ok);
+      final avisoClaro = avisoDeCampo(CampoEscaneado.monto, claro);
+      expect(avisoClaro, contains(r'$10.00'));
+      expect(avisoClaro, contains('valor del paquete'));
+      expect(avisoClaro, contains('el envío se suma aparte'));
+
+      final avisoDudoso = aviso(CampoEscaneado.monto);
+      expect(avisoDudoso, contains(r'$15.00'));
+      expect(avisoDudoso, contains('valor del paquete'));
+    });
+
+    test('sin monto en la viñeta pide el valor del paquete', () {
+      expect(
+        avisoDeCampo(CampoEscaneado.monto, CampoVineta.vacio),
+        contains('valor del paquete'),
+      );
     });
 
     test('un teléfono descartado muestra lo que se leyó', () {
