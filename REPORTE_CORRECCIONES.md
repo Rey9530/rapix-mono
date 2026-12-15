@@ -15,7 +15,7 @@ Rama: `feat/correcciones-dic-2026` (sin push, un commit por ítem). Todo se prob
 | C7 – Comprobantes de entrega no se ven en la app del cliente | Bug (solicitado el 8 dic) | ✅ Completado |
 | A1 – Deshabilitar repartidores por zona para la asignación | Bug + mejora (solicitado el 8 dic) | ✅ Completado (requiere volver a guardar la zona tras desplegar) |
 | R3 – Un solo «Total a cobrar» | Mejora | ✅ Hecho (opción A: solo el monto contra entrega) |
-| Ajuste a R3 – Valor del paquete + envío = total (15 dic) | Mejora | ✅ Hecho en `feature/valor-paquete-mas-envio` (sin fusionar ni push) |
+| Ajuste a R3 – Valor del paquete + envío = total (15 dic) | Mejora | ✅ Hecho y fusionado a `main` el 15 dic (sin push) |
 | C1 – Limitar notificaciones al vendedor | Mejora | ✅ Completado |
 | C2 – Nombre del destinatario en plantillas | Mejora | ✅ Completado |
 | C4 – Múltiples locales | Mejora | ✅ Completado, con el mapa de cobertura del admin por local desde el 9 dic (ver notas de despliegue y puntos impactados) |
