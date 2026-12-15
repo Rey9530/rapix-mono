@@ -32,6 +32,13 @@ const DIA = /^\d{4}-\d{2}-\d{2}$/;
 const recortar = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
 
+/**
+ * Como `@IsOptional`, pero sin dejar pasar `null`: el campo puede faltar, no
+ * venir vacío. `@IsOptional` acepta `null` y el servicio lo intentaría guardar.
+ */
+const OpcionalSinNulo = () =>
+  ValidateIf((_dto: object, valor: unknown) => valor !== undefined);
+
 export class FiltrosCoordinacionDto extends PaginacionDto {
   @ApiPropertyOptional({ enum: ESTADOS })
   @IsOptional()
@@ -112,7 +119,7 @@ export class ActualizarAjustesCoordinacionDto {
     description:
       'WhatsApp a destinatarios. `false`: no se abren coordinaciones nuevas ni se envían recordatorios.',
   })
-  @IsOptional()
+  @OpcionalSinNulo()
   @IsBoolean()
   whatsappActivo?: boolean;
 
@@ -120,7 +127,7 @@ export class ActualizarAjustesCoordinacionDto {
     description:
       'Avisos al grupo de Telegram cuando una coordinación pasa a una persona.',
   })
-  @IsOptional()
+  @OpcionalSinNulo()
   @IsBoolean()
   telegramActivo?: boolean;
 }
